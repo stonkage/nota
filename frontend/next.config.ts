@@ -1,5 +1,5 @@
 import type { NextConfig } from "next";
-const withPWAInit = require("next-pwa");
+import withPWAInit from "@ducanh2912/next-pwa";
 
 const withPWA = withPWAInit({
   dest: "public",
