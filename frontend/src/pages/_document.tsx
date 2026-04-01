@@ -1,0 +1,56 @@
+import { Html, Head, Main, NextScript } from "next/document";
+
+export default function Document() {
+  return (
+    <Html lang="en">
+      <Head>
+        {/* PWA primary meta */}
+        <meta name="application-name" content="KeepClone" />
+        <meta name="apple-mobile-web-app-capable" content="yes" />
+        <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+        <meta name="apple-mobile-web-app-title" content="KeepClone" />
+        <meta name="description" content="Notes and lists — Google Keep style" />
+        <meta name="format-detection" content="telephone=no" />
+        <meta name="mobile-web-app-capable" content="yes" />
+        <meta name="msapplication-config" content="/icons/browserconfig.xml" />
+        <meta name="msapplication-TileColor" content="#fbbc04" />
+        <meta name="msapplication-tap-highlight" content="no" />
+        <meta name="theme-color" content="#fbbc04" />
+
+        {/* Manifest */}
+        <link rel="manifest" href="/manifest.json" />
+
+        {/* Favicon / Apple touch icons */}
+        <link rel="apple-touch-icon" href="/icons/icon-192x192.png" />
+        <link
+          rel="apple-touch-icon"
+          sizes="192x192"
+          href="/icons/icon-192x192.png"
+        />
+        <link
+          rel="apple-touch-icon"
+          sizes="512x512"
+          href="/icons/icon-512x512.png"
+        />
+        <link rel="shortcut icon" href="/favicon.ico" />
+
+        {/* iOS splash screens (minimal set) */}
+        <meta name="apple-mobile-web-app-capable" content="yes" />
+
+        {/* Open Graph */}
+        <meta property="og:type" content="website" />
+        <meta property="og:title" content="KeepClone" />
+        <meta
+          property="og:description"
+          content="Notes and lists — Google Keep style"
+        />
+        <meta property="og:site_name" content="KeepClone" />
+        <meta property="og:url" content="https://keep.homenook.xyz" />
+      </Head>
+      <body>
+        <Main />
+        <NextScript />
+      </body>
+    </Html>
+  );
+}

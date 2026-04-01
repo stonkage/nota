@@ -1,0 +1,79 @@
+"""
+models.py — ORM models: User + Item (notes / checklists).
+"""
+
+from datetime import datetime, timezone
+from enum import Enum as PyEnum
+
+from sqlalchemy import (
+    Boolean,
+    Column,
+    DateTime,
+    Enum,
+    ForeignKey,
+    Integer,
+    String,
+    Text,
+)
+from sqlalchemy.orm import relationship
+
+from database import Base
+
+
+def _now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+class ItemType(PyEnum):
+    note = "note"
+    list = "list"
+
+
+class User(Base):
+    __tablename__ = "users"
+
+    id = Column(Integer, primary_key=True, index=True)
+    sub = Column(String(255), unique=True, nullable=False, index=True)  # Authentik subject
+    username = Column(String(255), nullable=False)
+    email = Column(String(255), nullable=True)
+    role = Column(String(50), nullable=False, default="viewer")
+    created_at = Column(DateTime(timezone=True), default=_now, nullable=False)
+    last_login = Column(DateTime(timezone=True), default=_now, onupdate=_now, nullable=False)
+
+    items = relationship("Item", back_populates="owner", cascade="all, delete-orphan")
+
+
+class Item(Base):
+    """A note or a checklist — modelled after Google Keep cards."""
+
+    __tablename__ = "items"
+
+    id = Column(Integer, primary_key=True, index=True)
+    title = Column(String(500), nullable=False, default="")
+    content = Column(Text, nullable=True)          # body for notes
+    item_type = Column(Enum(ItemType), nullable=False, default=ItemType.note)
+    color = Column(String(30), nullable=False, default="default")
+    pinned = Column(Boolean, nullable=False, default=False)
+    archived = Column(Boolean, nullable=False, default=False)
+    created_at = Column(DateTime(timezone=True), default=_now, nullable=False)
+    updated_at = Column(DateTime(timezone=True), default=_now, onupdate=_now, nullable=False)
+
+    owner_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    owner = relationship("User", back_populates="items")
+
+    # Checklist items stored as JSON-serialised list in a child table
+    checklist_items = relationship(
+        "ChecklistItem", back_populates="item", cascade="all, delete-orphan"
+    )
+
+
+class ChecklistItem(Base):
+    __tablename__ = "checklist_items"
+
+    id = Column(Integer, primary_key=True, index=True)
+    item_id = Column(Integer, ForeignKey("items.id", ondelete="CASCADE"), nullable=False)
+    text = Column(String(1000), nullable=False)
+    checked = Column(Boolean, nullable=False, default=False)
+    position = Column(Integer, nullable=False, default=0)
+
+    item = relationship("Item", back_populates="checklist_items")

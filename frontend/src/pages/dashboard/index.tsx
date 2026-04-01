@@ -1,0 +1,290 @@
+import Head from "next/head";
+import { useEffect, useState, useCallback } from "react";
+import { withAuth } from "@/lib/auth";
+import type { SessionUser } from "@/lib/auth";
+import styles from "./dashboard.module.css";
+
+// ── Types ─────────────────────────────────────────────────────────────────
+
+interface ChecklistItem {
+  id?: number;
+  text: string;
+  checked: boolean;
+  position: number;
+}
+
+interface Item {
+  id: number;
+  title: string;
+  content: string | null;
+  item_type: "note" | "list";
+  color: string;
+  pinned: boolean;
+  archived: boolean;
+  checklist_items: ChecklistItem[];
+  created_at: string;
+  updated_at: string;
+}
+
+const CARD_COLORS: Record<string, string> = {
+  default: "#2d2e30",
+  red: "#5c2b29",
+  orange: "#614a19",
+  yellow: "#635d19",
+  green: "#1e3a1f",
+  teal: "#1e3a35",
+  blue: "#1a237e",
+  purple: "#3b1f5e",
+  pink: "#5c1f3b",
+  brown: "#4b2c2c",
+  grey: "#3c3f41",
+};
+
+// ── Dashboard Page ────────────────────────────────────────────────────────
+
+function DashboardPage({ user }: { user: SessionUser }) {
+  const [items, setItems] = useState<Item[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [newNote, setNewNote] = useState("");
+  const [newTitle, setNewTitle] = useState("");
+  const [composing, setComposing] = useState(false);
+  const [search, setSearch] = useState("");
+
+  const canEdit = user.role === "editor" || user.role === "admin";
+
+  const fetchItems = useCallback(async () => {
+    try {
+      const res = await fetch("/api/items");
+      if (res.ok) {
+        const data = (await res.json()) as Item[];
+        setItems(data);
+      }
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void fetchItems();
+  }, [fetchItems]);
+
+  async function createNote() {
+    if (!newNote.trim() && !newTitle.trim()) return;
+    const res = await fetch("/api/items", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ title: newTitle, content: newNote, item_type: "note" }),
+    });
+    if (res.ok) {
+      const item = (await res.json()) as Item;
+      setItems((prev) => [item, ...prev]);
+      setNewNote("");
+      setNewTitle("");
+      setComposing(false);
+    }
+  }
+
+  async function togglePin(item: Item) {
+    const res = await fetch(`/api/items/${item.id}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ pinned: !item.pinned }),
+    });
+    if (res.ok) {
+      const updated = (await res.json()) as Item;
+      setItems((prev) => prev.map((i) => (i.id === updated.id ? updated : i)));
+    }
+  }
+
+  async function deleteItem(id: number) {
+    const res = await fetch(`/api/items/${id}`, { method: "DELETE" });
+    if (res.status === 204) {
+      setItems((prev) => prev.filter((i) => i.id !== id));
+    }
+  }
+
+  const filtered = items.filter((i) =>
+    !i.archived &&
+    (search === "" ||
+      i.title.toLowerCase().includes(search.toLowerCase()) ||
+      (i.content ?? "").toLowerCase().includes(search.toLowerCase())),
+  );
+  const pinned = filtered.filter((i) => i.pinned);
+  const others = filtered.filter((i) => !i.pinned);
+
+  return (
+    <>
+      <Head>
+        <title>Dashboard — KeepClone</title>
+      </Head>
+
+      <div className={styles.layout}>
+        {/* ── Sidebar ── */}
+        <aside className={styles.sidebar}>
+          <div className={styles.logo}>
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="var(--accent)">
+              <path d="M9 21c0 .55.45 1 1 1h4c.55 0 1-.45 1-1v-1H9v1zm3-19C8.14 2 5 5.14 5 9c0 2.38 1.19 4.47 3 5.74V17c0 .55.45 1 1 1h6c.55 0 1-.45 1-1v-2.26c1.81-1.27 3-3.36 3-5.74 0-3.86-3.14-7-7-7z" />
+            </svg>
+            <span>KeepClone</span>
+          </div>
+          <nav>
+            <a href="/dashboard" className={styles.navActive}>Notes</a>
+          </nav>
+          <div className={styles.sidebarUser}>
+            <span className={styles.avatar}>{user.username[0]?.toUpperCase()}</span>
+            <div>
+              <div style={{ fontWeight: 500 }}>{user.username}</div>
+              <div style={{ color: "var(--text-secondary)", fontSize: "0.75rem" }}>{user.role}</div>
+            </div>
+            <a href="/auth/logout" className={styles.logout} title="Sign out">↩</a>
+          </div>
+        </aside>
+
+        {/* ── Main ── */}
+        <main className={styles.main}>
+          {/* Search */}
+          <div className={styles.searchBar}>
+            <input
+              type="search"
+              placeholder="Search notes…"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              className={styles.searchInput}
+            />
+          </div>
+
+          {/* Compose */}
+          {canEdit && (
+            <div className={styles.compose} onClick={() => setComposing(true)}>
+              {composing ? (
+                <>
+                  <input
+                    className={styles.titleInput}
+                    placeholder="Title"
+                    value={newTitle}
+                    onChange={(e) => setNewTitle(e.target.value)}
+                    autoFocus
+                  />
+                  <textarea
+                    className={styles.contentInput}
+                    placeholder="Take a note…"
+                    value={newNote}
+                    onChange={(e) => setNewNote(e.target.value)}
+                    rows={3}
+                  />
+                  <div className={styles.composeActions}>
+                    <button className={styles.btnGhost} onClick={() => { setComposing(false); setNewNote(""); setNewTitle(""); }}>
+                      Close
+                    </button>
+                    <button className={styles.btnAccent} onClick={createNote}>
+                      Save
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <span style={{ color: "var(--text-secondary)" }}>Take a note…</span>
+              )}
+            </div>
+          )}
+
+          {/* Notes grid */}
+          {loading ? (
+            <p style={{ color: "var(--text-secondary)", padding: "2rem 0" }}>Loading…</p>
+          ) : (
+            <>
+              {pinned.length > 0 && (
+                <section>
+                  <h2 className={styles.sectionLabel}>Pinned</h2>
+                  <div className={styles.grid}>
+                    {pinned.map((item) => (
+                      <NoteCard
+                        key={item.id}
+                        item={item}
+                        canEdit={canEdit}
+                        onPin={togglePin}
+                        onDelete={deleteItem}
+                      />
+                    ))}
+                  </div>
+                </section>
+              )}
+              {others.length > 0 && (
+                <section>
+                  {pinned.length > 0 && <h2 className={styles.sectionLabel}>Others</h2>}
+                  <div className={styles.grid}>
+                    {others.map((item) => (
+                      <NoteCard
+                        key={item.id}
+                        item={item}
+                        canEdit={canEdit}
+                        onPin={togglePin}
+                        onDelete={deleteItem}
+                      />
+                    ))}
+                  </div>
+                </section>
+              )}
+              {filtered.length === 0 && (
+                <div className={styles.empty}>
+                  <p>No notes yet. {canEdit ? "Create one above!" : "Ask an editor to add notes."}</p>
+                </div>
+              )}
+            </>
+          )}
+        </main>
+      </div>
+    </>
+  );
+}
+
+// ── Note Card ─────────────────────────────────────────────────────────────
+
+function NoteCard({
+  item,
+  canEdit,
+  onPin,
+  onDelete,
+}: {
+  item: Item;
+  canEdit: boolean;
+  onPin: (item: Item) => void;
+  onDelete: (id: number) => void;
+}) {
+  const bg = CARD_COLORS[item.color] ?? CARD_COLORS.default;
+
+  return (
+    <article className={styles.card} style={{ background: bg }}>
+      {item.title && <h3 className={styles.cardTitle}>{item.title}</h3>}
+      {item.content && <p className={styles.cardContent}>{item.content}</p>}
+      {item.item_type === "list" && item.checklist_items.length > 0 && (
+        <ul className={styles.checklist}>
+          {item.checklist_items.map((ci, i) => (
+            <li key={i} className={ci.checked ? styles.checked : ""}>
+              {ci.text}
+            </li>
+          ))}
+        </ul>
+      )}
+      {canEdit && (
+        <div className={styles.cardActions}>
+          <button
+            className={styles.iconBtn}
+            title={item.pinned ? "Unpin" : "Pin"}
+            onClick={() => onPin(item)}
+          >
+            {item.pinned ? "📌" : "📍"}
+          </button>
+          <button
+            className={styles.iconBtn}
+            title="Delete"
+            onClick={() => onDelete(item.id)}
+          >
+            🗑
+          </button>
+        </div>
+      )}
+    </article>
+  );
+}
+
+export default withAuth(DashboardPage);
