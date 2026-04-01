@@ -7,7 +7,6 @@ const withPWA = withPWAInit({
   sw: "sw.js",
   disable: process.env.NODE_ENV === "development",
   workboxOptions: {
-    buildExcludes: [/middleware-manifest\.json$/],
     runtimeCaching: [
       {
         // API routes — network first, fall back to error response
