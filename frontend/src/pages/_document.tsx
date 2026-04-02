@@ -32,7 +32,7 @@ export default function Document() {
           sizes="512x512"
           href="/icons/icon-512x512.png"
         />
-        <link rel="shortcut icon" href="/favicon.ico" />
+        <link rel="shortcut icon" type="image/png" href="/favicon.png" />
 
         {/* iOS splash screens (minimal set) */}
         <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -45,7 +45,7 @@ export default function Document() {
           content="Notes and lists — Google Keep style"
         />
         <meta property="og:site_name" content="KeepClone" />
-        <meta property="og:url" content="https://keep.homenook.xyz" />
+        <meta property="og:url" content="https://notes.homenook.xyz" />
       </Head>
       <body>
         <Main />
