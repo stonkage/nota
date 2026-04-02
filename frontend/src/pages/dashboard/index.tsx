@@ -136,7 +136,7 @@ function DashboardPage({ user }: { user: SessionUser }) {
               <div style={{ fontWeight: 500 }}>{user.username}</div>
               <div style={{ color: "var(--text-secondary)", fontSize: "0.75rem" }}>{user.role}</div>
             </div>
-            <a href="/auth/logout" className={styles.logout} title="Sign out">↩</a>
+            <a href="/auth/logout" className={styles.logout} title="Sign out"><IconLogout /></a>
           </div>
         </aside>
 
@@ -237,6 +237,36 @@ function DashboardPage({ user }: { user: SessionUser }) {
   );
 }
 
+// ── Icons ─────────────────────────────────────────────────────────────────
+
+function IconPin({ active }: { active: boolean }) {
+  return (
+    <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor">
+      {active ? (
+        <path d="M16 12V4h1V2H7v2h1v8l-2 2v2h5.2v6h1.6v-6H18v-2l-2-2z" />
+      ) : (
+        <path d="M17 4v2h-1v6l2 2v2h-5v6h-2v-6H6v-2l2-2V6H7V4h10zm-5 11.17L10.83 14H8.92l-.92-.92V8h8v5.08l-.92.92H13.17z" />
+      )}
+    </svg>
+  );
+}
+
+function IconTrash() {
+  return (
+    <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor">
+      <path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zm2.46-7.12 1.41-1.41L12 12.59l2.12-2.12 1.41 1.41L13.41 14l2.12 2.12-1.41 1.41L12 15.41l-2.12 2.12-1.41-1.41L10.59 14l-2.13-2.12zM15.5 4l-1-1h-5l-1 1H5v2h14V4z" />
+    </svg>
+  );
+}
+
+function IconLogout() {
+  return (
+    <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor">
+      <path d="M17 7l-1.41 1.41L18.17 11H8v2h10.17l-2.58 2.58L17 17l5-5-5-5zM4 5h8V3H4c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h8v-2H4V5z" />
+    </svg>
+  );
+}
+
 // ── Note Card ─────────────────────────────────────────────────────────────
 
 function NoteCard({
@@ -268,18 +298,18 @@ function NoteCard({
       {canEdit && (
         <div className={styles.cardActions}>
           <button
-            className={styles.iconBtn}
+            className={`${styles.iconBtn} ${item.pinned ? styles.iconBtnActive : ""}`}
             title={item.pinned ? "Unpin" : "Pin"}
-            onClick={() => onPin(item)}
+            onClick={(e) => { e.stopPropagation(); onPin(item); }}
           >
-            {item.pinned ? "📌" : "📍"}
+            <IconPin active={item.pinned} />
           </button>
           <button
             className={styles.iconBtn}
             title="Delete"
-            onClick={() => onDelete(item.id)}
+            onClick={(e) => { e.stopPropagation(); onDelete(item.id); }}
           >
-            🗑
+            <IconTrash />
           </button>
         </div>
       )}
