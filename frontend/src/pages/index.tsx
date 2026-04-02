@@ -42,7 +42,7 @@ export default function HomePage() {
             fontSize: "1rem",
           }}
         >
-          Sign in with Authentik
+          Sign in
         </Link>
       </main>
     </>
