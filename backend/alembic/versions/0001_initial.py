@@ -9,7 +9,6 @@ from typing import Sequence, Union
 
 import sqlalchemy as sa
 from alembic import op
-from sqlalchemy.dialects import postgresql
 
 revision: str = "0001_initial"
 down_revision: Union[str, None] = None
@@ -32,15 +31,12 @@ def upgrade() -> None:
     op.create_index(op.f("ix_users_sub"), "users", ["sub"], unique=True)
     op.create_index(op.f("ix_users_id"), "users", ["id"], unique=False)
 
-    item_type_enum = postgresql.ENUM("note", "list", name="itemtype", create_type=True)
-    item_type_enum.create(op.get_bind(), checkfirst=True)
-
     op.create_table(
         "items",
         sa.Column("id", sa.Integer(), nullable=False),
         sa.Column("title", sa.String(length=500), nullable=False),
         sa.Column("content", sa.Text(), nullable=True),
-        sa.Column("item_type", sa.Enum("note", "list", name="itemtype", create_type=False), nullable=False),
+        sa.Column("item_type", sa.Enum("note", "list", name="itemtype", create_type=True), nullable=False),
         sa.Column("color", sa.String(length=30), nullable=False),
         sa.Column("pinned", sa.Boolean(), nullable=False),
         sa.Column("archived", sa.Boolean(), nullable=False),
