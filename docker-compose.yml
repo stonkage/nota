@@ -78,3 +78,6 @@ networks:
     name: nginx
   internal:
     internal: true
+
+volumes:
+  postgres_data:
