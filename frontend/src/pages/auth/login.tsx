@@ -1,63 +1,175 @@
+import { useState, FormEvent } from "react";
 import type { GetServerSideProps } from "next";
 import { getIronSession } from "iron-session";
-import type { IncomingMessage, ServerResponse } from "http";
-import {
-  SESSION_OPTIONS,
-  AUTHENTIK_ISSUER_URL,
-  AUTHENTIK_CLIENT_ID,
-  generateCodeVerifier,
-  pkceChallenge,
-  generateState,
-} from "@/lib/auth";
+import { SESSION_OPTIONS } from "@/lib/auth";
 import type { SessionData } from "@/lib/auth";
+import Head from "next/head";
 
-// This page has no UI — it immediately redirects server-side.
 export default function LoginPage() {
-  return null;
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+
+  async function handleSubmit(e: FormEvent) {
+    e.preventDefault();
+    setError(null);
+    setLoading(true);
+    try {
+      const res = await fetch("/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ username, password }),
+      });
+      if (res.ok) {
+        window.location.href = "/dashboard";
+      } else {
+        const data = (await res.json()) as { error?: string };
+        setError(data.error ?? "Login failed");
+      }
+    } catch {
+      setError("Network error");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <>
+      <Head>
+        <title>Sign in — KeepClone</title>
+      </Head>
+      <div style={styles.page}>
+        <div style={styles.card}>
+          <div style={styles.logo}>
+            <svg width="32" height="32" viewBox="0 0 24 24" fill="var(--accent, #8ab4f8)">
+              <path d="M9 21c0 .55.45 1 1 1h4c.55 0 1-.45 1-1v-1H9v1zm3-19C8.14 2 5 5.14 5 9c0 2.38 1.19 4.47 3 5.74V17c0 .55.45 1 1 1h6c.55 0 1-.45 1-1v-2.26c1.81-1.27 3-3.36 3-5.74 0-3.86-3.14-7-7-7z" />
+            </svg>
+            <h1 style={styles.title}>KeepClone</h1>
+          </div>
+          <h2 style={styles.subtitle}>Sign in</h2>
+          <form onSubmit={(e) => void handleSubmit(e)} style={styles.form}>
+            <input
+              style={styles.input}
+              type="text"
+              placeholder="Username"
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
+              required
+              autoFocus
+            />
+            <input
+              style={styles.input}
+              type="password"
+              placeholder="Password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              required
+            />
+            {error && <p style={styles.error}>{error}</p>}
+            <button style={styles.btn} type="submit" disabled={loading}>
+              {loading ? "Signing in…" : "Sign in"}
+            </button>
+          </form>
+          <p style={styles.footer}>
+            No account?{" "}
+            <a href="/auth/register" style={styles.link}>
+              Register
+            </a>
+          </p>
+        </div>
+      </div>
+    </>
+  );
 }
 
-export const getServerSideProps: GetServerSideProps = async ({ req, res, query }) => {
+export const getServerSideProps: GetServerSideProps = async ({ req, res }) => {
   const session = await getIronSession<SessionData>(
     req as unknown as Request,
     res as unknown as Response,
     SESSION_OPTIONS,
   );
-
-  // If already logged in, go straight to dashboard
   if (session.user) {
     return { redirect: { destination: "/dashboard", permanent: false } };
   }
+  return { props: {} };
+};
 
-  // Generate PKCE values
-  const codeVerifier = generateCodeVerifier();
-  const codeChallenge = pkceChallenge(codeVerifier);
-  const state = generateState();
-
-  // Store verifier + state in session BEFORE redirect
-  session.pkce = { codeVerifier, state };
-  await (session as unknown as { save: () => Promise<void> }).save();
-
-  const redirectParam = typeof query.redirect === "string" ? query.redirect : "/dashboard";
-  const redirectUri = `https://${process.env.NEXT_PUBLIC_APP_DOMAIN}/auth/callback`;
-
-  const params = new URLSearchParams({
-    response_type: "code",
-    client_id: AUTHENTIK_CLIENT_ID,
-    redirect_uri: redirectUri,
-    scope: "openid profile email groups offline_access",
-    state,
-    code_challenge: codeChallenge,
-    code_challenge_method: "S256",
-    // Pass the original destination through so callback can redirect there
-    ui_locales: redirectParam,
-  });
-
-  const authUrl = `${AUTHENTIK_ISSUER_URL}/authorize/?${params.toString()}`;
-
-  return {
-    redirect: {
-      destination: authUrl,
-      permanent: false,
-    },
-  };
+const styles: Record<string, React.CSSProperties> = {
+  page: {
+    minHeight: "100vh",
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    background: "#202124",
+  },
+  card: {
+    background: "#2d2e30",
+    borderRadius: "12px",
+    padding: "2.5rem 2rem",
+    width: "100%",
+    maxWidth: "360px",
+    display: "flex",
+    flexDirection: "column",
+    gap: "1rem",
+  },
+  logo: {
+    display: "flex",
+    alignItems: "center",
+    gap: "0.75rem",
+    justifyContent: "center",
+    marginBottom: "0.5rem",
+  },
+  title: {
+    fontSize: "1.5rem",
+    fontWeight: 700,
+    color: "#e8eaed",
+    margin: 0,
+  },
+  subtitle: {
+    textAlign: "center",
+    color: "#9aa0a6",
+    fontSize: "1rem",
+    margin: 0,
+  },
+  form: {
+    display: "flex",
+    flexDirection: "column",
+    gap: "0.75rem",
+  },
+  input: {
+    background: "#3c4043",
+    border: "1px solid #5f6368",
+    borderRadius: "6px",
+    color: "#e8eaed",
+    padding: "0.65rem 0.85rem",
+    fontSize: "0.95rem",
+    outline: "none",
+  },
+  error: {
+    color: "#f28b82",
+    fontSize: "0.85rem",
+    margin: 0,
+  },
+  btn: {
+    background: "#8ab4f8",
+    color: "#202124",
+    border: "none",
+    borderRadius: "6px",
+    padding: "0.7rem",
+    fontWeight: 600,
+    fontSize: "0.95rem",
+    cursor: "pointer",
+    marginTop: "0.25rem",
+  },
+  footer: {
+    textAlign: "center",
+    color: "#9aa0a6",
+    fontSize: "0.85rem",
+    margin: 0,
+  },
+  link: {
+    color: "#8ab4f8",
+    textDecoration: "none",
+  },
 };

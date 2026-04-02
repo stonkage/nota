@@ -1,13 +1,11 @@
 /**
- * src/lib/auth.ts
+ * src/lib/auth.tsx
  * ──────────────────────────────────────────────────────────────
- * - PKCE helpers (generateVerifier, generateChallenge)
  * - Session cookie config (iron-session)
  * - useAuth() React hook
  * - withAuth() HOC for page-level role enforcement
  */
 
-import { createHmac, randomBytes } from "crypto";
 import type { SessionOptions } from "iron-session";
 import { useEffect, useState } from "react";
 import type { ComponentType } from "react";
@@ -15,13 +13,7 @@ import type { ComponentType } from "react";
 // ─────────────────────────────────────────────────────────────
 // Environment (server-side)
 // ─────────────────────────────────────────────────────────────
-export const AUTHENTIK_ISSUER_URL =
-  process.env.AUTHENTIK_ISSUER_URL?.replace(/\/$/, "") ?? "";
-export const AUTHENTIK_CLIENT_ID = process.env.AUTHENTIK_CLIENT_ID ?? "";
-export const AUTHENTIK_CLIENT_SECRET =
-  process.env.AUTHENTIK_CLIENT_SECRET ?? "";
 export const SESSION_SECRET = process.env.SESSION_SECRET ?? "";
-export const APP_DOMAIN = process.env.NEXT_PUBLIC_APP_DOMAIN ?? "";
 
 // ─────────────────────────────────────────────────────────────
 // iron-session config
@@ -44,80 +36,16 @@ export interface SessionUser {
   sub: string;
   username: string;
   email: string | null;
-  groups: string[];
   role: string;
-  accessToken: string;
-  idToken: string;
 }
 
 export interface SessionData {
   user?: SessionUser;
-  pkce?: {
-    codeVerifier: string;
-    state: string;
-  };
+  token?: string; // JWT for backend API calls (server-side only)
 }
 
 declare module "iron-session" {
   interface IronSessionData extends SessionData {}
-}
-
-// ─────────────────────────────────────────────────────────────
-// PKCE helpers
-// ─────────────────────────────────────────────────────────────
-
-/** Generate a cryptographically random code_verifier (43–128 URL-safe chars) */
-export function generateCodeVerifier(): string {
-  return randomBytes(64)
-    .toString("base64url")
-    .slice(0, 96); // 96 chars — well within 43–128 range
-}
-
-/** Derive code_challenge = BASE64URL(SHA256(verifier)) */
-export function generateCodeChallenge(verifier: string): string {
-  return createHmac("sha256", "")
-    .update(verifier) // not HMAC — using createHash below
-    .digest("base64url");
-}
-
-// Correct implementation using createHash
-import { createHash } from "crypto";
-
-export function pkceChallenge(verifier: string): string {
-  return createHash("sha256").update(verifier).digest("base64url");
-}
-
-/** Generate a random state parameter */
-export function generateState(): string {
-  return randomBytes(32).toString("base64url");
-}
-
-// ─────────────────────────────────────────────────────────────
-// Authentik OAuth2 URLs
-// ─────────────────────────────────────────────────────────────
-export function buildAuthorizationUrl(
-  codeChallenge: string,
-  state: string,
-  redirectUri: string,
-): string {
-  const params = new URLSearchParams({
-    response_type: "code",
-    client_id: AUTHENTIK_CLIENT_ID,
-    redirect_uri: redirectUri,
-    scope: "openid profile email groups offline_access",
-    state,
-    code_challenge: codeChallenge,
-    code_challenge_method: "S256",
-  });
-  return `${AUTHENTIK_ISSUER_URL}/authorize/?${params.toString()}`;
-}
-
-export function buildLogoutUrl(idToken: string, postLogoutUri: string): string {
-  const params = new URLSearchParams({
-    id_token_hint: idToken,
-    post_logout_redirect_uri: postLogoutUri,
-  });
-  return `${AUTHENTIK_ISSUER_URL}/end-session/?${params.toString()}`;
 }
 
 // ─────────────────────────────────────────────────────────────

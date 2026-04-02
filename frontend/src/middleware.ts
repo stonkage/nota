@@ -13,12 +13,11 @@ const SESSION_OPTIONS = {
   },
 };
 
-const PUBLIC_PATHS = ["/", "/auth/login", "/auth/callback", "/auth/logout", "/offline"];
+const PUBLIC_PATHS = ["/", "/auth/login", "/auth/register", "/auth/logout", "/offline"];
 
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
-  // Allow all public paths and static assets through
   if (
     PUBLIC_PATHS.includes(pathname) ||
     pathname.startsWith("/_next/") ||
@@ -31,7 +30,6 @@ export async function middleware(request: NextRequest) {
     return NextResponse.next();
   }
 
-  // Protect /dashboard/* and any other non-public paths
   if (pathname.startsWith("/dashboard")) {
     const response = NextResponse.next();
 
@@ -59,13 +57,5 @@ export async function middleware(request: NextRequest) {
 }
 
 export const config = {
-  matcher: [
-    /*
-     * Match all paths except:
-     * - _next/static (static files)
-     * - _next/image (image optimization)
-     * - favicon.ico
-     */
-    "/((?!_next/static|_next/image|favicon.ico).*)",
-  ],
+  matcher: ["/((?!_next/static|_next/image|favicon.ico).*)"],
 };

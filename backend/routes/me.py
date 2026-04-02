@@ -1,13 +1,10 @@
 """
-routes/me.py — GET /me  →  current user info + DB upsert on first visit.
+routes/me.py — GET /me  →  current user info from DB.
 """
 
-from datetime import datetime, timezone
-
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel
-from sqlalchemy import select, update
-from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from auth import CurrentUser, get_current_user
@@ -21,32 +18,7 @@ class MeResponse(BaseModel):
     sub: str
     username: str
     email: str | None
-    groups: list[str]
     role: str
-
-
-async def upsert_user(user: CurrentUser, db: AsyncSession) -> None:
-    """Insert user on first login; update last_login on subsequent requests."""
-    stmt = (
-        pg_insert(User)
-        .values(
-            sub=user.sub,
-            username=user.username,
-            email=user.email,
-            role=user.role.value,
-            last_login=datetime.now(timezone.utc),
-        )
-        .on_conflict_do_update(
-            index_elements=["sub"],
-            set_={
-                "username": user.username,
-                "email": user.email,
-                "role": user.role.value,
-                "last_login": datetime.now(timezone.utc),
-            },
-        )
-    )
-    await db.execute(stmt)
 
 
 @router.get("/me", response_model=MeResponse)
@@ -54,11 +26,13 @@ async def me(
     current_user: CurrentUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> MeResponse:
-    await upsert_user(current_user, db)
+    result = await db.execute(select(User).where(User.sub == current_user.sub))
+    db_user = result.scalar_one_or_none()
+    if not db_user:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
     return MeResponse(
-        sub=current_user.sub,
-        username=current_user.username,
-        email=current_user.email,
-        groups=current_user.groups,
-        role=current_user.role.value,
+        sub=db_user.sub,
+        username=db_user.username,
+        email=db_user.email,
+        role=db_user.role,
     )

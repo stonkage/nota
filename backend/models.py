@@ -33,10 +33,11 @@ class User(Base):
     __tablename__ = "users"
 
     id = Column(Integer, primary_key=True, index=True)
-    sub = Column(String(255), unique=True, nullable=False, index=True)  # Authentik subject
+    sub = Column(String(255), unique=True, nullable=False, index=True)  # username used as sub
     username = Column(String(255), nullable=False)
     email = Column(String(255), nullable=True)
     role = Column(String(50), nullable=False, default="viewer")
+    password_hash = Column(String(255), nullable=True)
     created_at = Column(DateTime(timezone=True), default=_now, nullable=False)
     last_login = Column(DateTime(timezone=True), default=_now, onupdate=_now, nullable=False)
 
