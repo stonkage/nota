@@ -1,5 +1,7 @@
 services:
   next-app:
+    image: keepclone-frontend:latest
+
     restart: unless-stopped
     environment:
       - NODE_ENV=production
