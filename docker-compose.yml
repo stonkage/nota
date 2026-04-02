@@ -41,16 +41,7 @@ services:
     networks:
       - traefik
       - internal
-    labels:
-      - "traefik.enable=true"
-      - "traefik.docker.network=nginx"
-      - "traefik.http.routers.fastapi.rule=Host(`${APP_DOMAIN}`) && PathPrefix(`/api`)"
-      - "traefik.http.routers.fastapi.entrypoints=websecure"
-      - "traefik.http.routers.fastapi.tls=true"
-      - "traefik.http.routers.fastapi.tls.certresolver=cloudflare"
-      - "traefik.http.routers.fastapi.middlewares=authentik@docker,strip-api-prefix@docker"
-      - "traefik.http.middlewares.strip-api-prefix.stripprefix.prefixes=/api"
-      - "traefik.http.services.fastapi.loadbalancer.server.port=8000"
+
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://localhost:8000/health"]
       interval: 30s
