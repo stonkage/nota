@@ -29,8 +29,10 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   }
 
   if (!backendRes.ok) {
-    const data = (await backendRes.json()) as { detail?: string };
-    return res.status(backendRes.status).json({ error: data.detail ?? "Registration failed" });
+    const text = await backendRes.text();
+    let detail: string | undefined;
+    try { detail = (JSON.parse(text) as { detail?: string }).detail; } catch { /* not json */ }
+    return res.status(backendRes.status).json({ error: detail ?? "Registration failed" });
   }
 
   const data = (await backendRes.json()) as {
