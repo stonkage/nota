@@ -4,6 +4,7 @@ export default function Document() {
   return (
     <Html lang="en">
       <Head>
+        <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
         {/* PWA primary meta */}
         <meta name="application-name" content="KeepClone" />
         <meta name="apple-mobile-web-app-capable" content="yes" />
