@@ -1,8 +1,5 @@
 services:
   next-app:
-    build:
-      context: ./frontend
-      dockerfile: Dockerfile
     restart: unless-stopped
     environment:
       - NODE_ENV=production
@@ -29,9 +26,7 @@ services:
       start_period: 30s
 
   fastapi-app:
-    build:
-      context: ./backend
-      dockerfile: Dockerfile
+    
     restart: unless-stopped
     env_file: .env
     depends_on:
