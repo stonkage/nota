@@ -1,4 +1,4 @@
-import { useState, FormEvent } from "react";
+import { useState, FormEvent, type CSSProperties } from "react";
 import type { GetServerSideProps } from "next";
 import { getIronSession } from "iron-session";
 import { SESSION_OPTIONS } from "@/lib/auth";
@@ -95,7 +95,7 @@ export const getServerSideProps: GetServerSideProps = async ({ req, res }) => {
   return { props: {} };
 };
 
-const styles: Record<string, React.CSSProperties> = {
+const styles: Record<string, CSSProperties> = {
   page: {
     minHeight: "100vh",
     display: "flex",
