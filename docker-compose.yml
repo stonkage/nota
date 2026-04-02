@@ -64,7 +64,9 @@ services:
     volumes:
       - postgres_data:/var/lib/postgresql/data
     networks:
-      - internal
+      internal:
+        aliases:
+          - postgresql
     healthcheck:
       test: ["CMD-SHELL", "psql -U ${POSTGRES_USER} -d ${POSTGRES_DB} -c 'SELECT 1' -q -t -A"]
       interval: 10s
