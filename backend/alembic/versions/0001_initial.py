@@ -40,7 +40,7 @@ def upgrade() -> None:
         sa.Column("id", sa.Integer(), nullable=False),
         sa.Column("title", sa.String(length=500), nullable=False),
         sa.Column("content", sa.Text(), nullable=True),
-        sa.Column("item_type", sa.Enum("note", "list", name="itemtype"), nullable=False),
+        sa.Column("item_type", sa.Enum("note", "list", name="itemtype", create_type=False), nullable=False),
         sa.Column("color", sa.String(length=30), nullable=False),
         sa.Column("pinned", sa.Boolean(), nullable=False),
         sa.Column("archived", sa.Boolean(), nullable=False),
