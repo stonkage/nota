@@ -12,4 +12,4 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY . .
 
 # Run Alembic migrations then start Uvicorn
-CMD ["sh", "-c", "alembic upgrade head && uvicorn main:app --host 0.0.0.0 --port 8000 --workers 2"]
+CMD ["sh", "-c", "until alembic upgrade head; do echo 'Migration failed, retrying in 5s...'; sleep 5; done && uvicorn main:app --host 0.0.0.0 --port 8000 --workers 2"]
