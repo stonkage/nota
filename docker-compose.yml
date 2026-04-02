@@ -13,13 +13,12 @@ services:
       - AUTHENTIK_ISSUER_URL=${AUTHENTIK_ISSUER_URL}
       - SESSION_SECRET=${SESSION_SECRET}
     networks:
-      - traefik
+      - nginx
     labels:
+
       - "traefik.enable=true"
       - "traefik.http.routers.next-app.rule=Host(`${APP_DOMAIN}`)"
-      - "traefik.docker.network=nginx"
       - "traefik.http.routers.next-app.entrypoints=websecure"
-      - "traefik.http.routers.next-app.tls=true"
       - "traefik.http.routers.next-app.tls.certresolver=cloudflare"
       - "traefik.http.services.next-app.loadbalancer.server.port=3000"
     healthcheck:
@@ -39,7 +38,7 @@ services:
       notes-db:
         condition: service_healthy
     networks:
-      - traefik
+      - nginx
       - internal
 
     healthcheck:
@@ -68,9 +67,9 @@ services:
       start_period: 30s
 
 networks:
-  traefik:
+  nginx:
     external: true
-    name: nginx
+ 
   internal:
     internal: true
 
