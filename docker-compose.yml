@@ -1,7 +1,7 @@
 services:
   next-app:
     image: keepclone-frontend:latest
-
+    pull_policy: never
     restart: unless-stopped
     environment:
       - NODE_ENV=production
@@ -29,7 +29,7 @@ services:
 
   fastapi-app:
     image: keepclone-backend:latest
-
+    pull_policy: never
     restart: unless-stopped
     env_file: .env
     depends_on:
