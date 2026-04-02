@@ -14,6 +14,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, field_validator
 from sqlalchemy import select
+from sqlalchemy.orm import selectinload
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from auth import CurrentUser, Role, get_current_user, require_role
@@ -84,7 +85,7 @@ async def _get_db_user(sub: str, db: AsyncSession) -> User:
 
 async def _get_item_or_404(item_id: int, db: AsyncSession) -> Item:
     result = await db.execute(
-        select(Item).where(Item.id == item_id)
+        select(Item).where(Item.id == item_id).options(selectinload(Item.checklist_items))
     )
     item = result.scalar_one_or_none()
     if item is None:
@@ -110,6 +111,7 @@ async def list_items(
     result = await db.execute(
         select(Item)
         .where(Item.owner_id == db_user.id)
+        .options(selectinload(Item.checklist_items))
         .order_by(Item.pinned.desc(), Item.updated_at.desc())
     )
     return list(result.scalars().all())
@@ -144,7 +146,7 @@ async def create_item(
         ))
 
     await db.flush()
-    await db.refresh(item)
+    await db.refresh(item, ["checklist_items"])
     return item
 
 
@@ -178,7 +180,7 @@ async def update_item(
             ))
 
     await db.flush()
-    await db.refresh(item)
+    await db.refresh(item, ["checklist_items"])
     return item
 
 
