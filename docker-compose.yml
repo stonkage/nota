@@ -18,7 +18,7 @@ services:
       - "traefik.enable=true"
       - "traefik.http.routers.next-app.rule=Host(`${APP_DOMAIN}`)"
       - "traefik.http.routers.next-app.entrypoints=websecure"
-      - "traefik.http.routers.next-app.tls=true"
+      - "traefik.http.routers.next-app.tls.certresolver=cloudflare"
       - "traefik.http.services.next-app.loadbalancer.server.port=3000"
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://localhost:3000/api/healthz"]
@@ -44,7 +44,7 @@ services:
       - "traefik.docker.network=nginx"
       - "traefik.http.routers.fastapi.rule=Host(`${APP_DOMAIN}`) && PathPrefix(`/api`)"
       - "traefik.http.routers.fastapi.entrypoints=websecure"
-      - "traefik.http.routers.fastapi.tls=true"
+      - "traefik.http.routers.fastapi.tls.certresolver=cloudflare"
       - "traefik.http.routers.fastapi.middlewares=authentik@docker,strip-api-prefix@docker"
       - "traefik.http.middlewares.strip-api-prefix.stripprefix.prefixes=/api"
       - "traefik.http.services.fastapi.loadbalancer.server.port=8000"
