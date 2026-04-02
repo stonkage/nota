@@ -28,7 +28,8 @@ services:
       start_period: 30s
 
   fastapi-app:
-    
+    image: keepclone-backend:latest
+
     restart: unless-stopped
     env_file: .env
     depends_on:
