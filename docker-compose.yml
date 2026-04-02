@@ -16,8 +16,8 @@ services:
       - traefik
     labels:
       - "traefik.enable=true"
-      - "traefik.docker.network=nginx"
       - "traefik.http.routers.next-app.rule=Host(`${APP_DOMAIN}`)"
+      - "traefik.docker.network=nginx"
       - "traefik.http.routers.next-app.entrypoints=websecure"
       - "traefik.http.routers.next-app.tls=true"
       - "traefik.http.routers.next-app.tls.certresolver=cloudflare"
