@@ -8,7 +8,7 @@
  */
 
 import { createHmac, randomBytes } from "crypto";
-import type { IronSessionOptions } from "iron-session";
+import type { SessionOptions } from "iron-session";
 import { useEffect, useState } from "react";
 import type { ComponentType } from "react";
 
@@ -26,7 +26,7 @@ export const APP_DOMAIN = process.env.NEXT_PUBLIC_APP_DOMAIN ?? "";
 // ─────────────────────────────────────────────────────────────
 // iron-session config
 // ─────────────────────────────────────────────────────────────
-export const SESSION_OPTIONS: IronSessionOptions = {
+export const SESSION_OPTIONS: SessionOptions = {
   password: SESSION_SECRET,
   cookieName: "keepclone_session",
   cookieOptions: {
