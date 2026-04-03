@@ -147,6 +147,102 @@
   display: block;
 }
 
+.composePlaceholder {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.composePlaceholder span {
+  flex: 1;
+  color: var(--text-secondary);
+  cursor: text;
+}
+
+.composeListBtn {
+  background: none;
+  border: none;
+  color: var(--text-secondary);
+  padding: 0.25rem;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  transition: color 0.15s, background 0.15s;
+}
+
+.composeListBtn:hover {
+  color: var(--text-primary);
+  background: var(--bg-hover);
+}
+
+.typeTabs {
+  display: flex;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+}
+
+.typeTab {
+  padding: 0.2rem 0.75rem;
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  color: var(--text-secondary);
+  font-size: 0.8rem;
+  font-family: inherit;
+  cursor: pointer;
+  transition: border-color 0.15s, color 0.15s;
+}
+
+.typeTabActive {
+  padding: 0.2rem 0.75rem;
+  background: var(--accent);
+  border: 1px solid var(--accent);
+  border-radius: 16px;
+  color: #202124;
+  font-size: 0.8rem;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.checklistCompose {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  margin-bottom: 0.5rem;
+}
+
+.checklistRow {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.checklistInput {
+  flex: 1;
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid var(--border);
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 0.9rem;
+  outline: none;
+  padding: 0.2rem 0;
+}
+
+.checklistRemove {
+  background: none;
+  border: none;
+  color: var(--text-secondary);
+  font-size: 0.75rem;
+  padding: 0.2rem;
+  border-radius: 50%;
+  line-height: 1;
+  transition: color 0.15s;
+}
+
+.checklistRemove:hover { color: var(--danger); }
+
 .composeActions {
   display: flex;
   justify-content: flex-end;

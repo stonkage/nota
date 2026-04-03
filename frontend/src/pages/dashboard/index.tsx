@@ -48,6 +48,8 @@ function DashboardPage({ user }: { user: SessionUser }) {
   const [newNote, setNewNote] = useState("");
   const [newTitle, setNewTitle] = useState("");
   const [composing, setComposing] = useState(false);
+  const [composeType, setComposeType] = useState<"note" | "list">("note");
+  const [checklistDraft, setChecklistDraft] = useState<{ text: string; checked: boolean }[]>([{ text: "", checked: false }]);
   const [search, setSearch] = useState("");
 
   const canEdit = user.role === "editor" || user.role === "admin";
@@ -68,19 +70,38 @@ function DashboardPage({ user }: { user: SessionUser }) {
     void fetchItems();
   }, [fetchItems]);
 
-  async function createNote() {
-    if (!newNote.trim() && !newTitle.trim()) return;
+  function resetCompose() {
+    setComposing(false);
+    setNewNote("");
+    setNewTitle("");
+    setComposeType("note");
+    setChecklistDraft([{ text: "", checked: false }]);
+  }
+
+  async function createItem() {
+    const body =
+      composeType === "list"
+        ? {
+            title: newTitle,
+            item_type: "list" as const,
+            checklist_items: checklistDraft
+              .filter((ci) => ci.text.trim())
+              .map((ci, i) => ({ text: ci.text, checked: ci.checked, position: i })),
+          }
+        : { title: newTitle, content: newNote, item_type: "note" as const };
+
+    if (composeType === "note" && !newNote.trim() && !newTitle.trim()) return;
+    if (composeType === "list" && !(body as { checklist_items: unknown[] }).checklist_items.length && !newTitle.trim()) return;
+
     const res = await fetch("/api/items", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ title: newTitle, content: newNote, item_type: "note" }),
+      body: JSON.stringify(body),
     });
     if (res.ok) {
       const item = (await res.json()) as Item;
       setItems((prev) => [item, ...prev]);
-      setNewNote("");
-      setNewTitle("");
-      setComposing(false);
+      resetCompose();
     }
   }
 
@@ -155,7 +176,7 @@ function DashboardPage({ user }: { user: SessionUser }) {
 
           {/* Compose */}
           {canEdit && (
-            <div className={styles.compose} onClick={() => setComposing(true)}>
+            <div className={styles.compose}>
               {composing ? (
                 <>
                   <input
@@ -165,24 +186,74 @@ function DashboardPage({ user }: { user: SessionUser }) {
                     onChange={(e) => setNewTitle(e.target.value)}
                     autoFocus
                   />
-                  <textarea
-                    className={styles.contentInput}
-                    placeholder="Take a note…"
-                    value={newNote}
-                    onChange={(e) => setNewNote(e.target.value)}
-                    rows={3}
-                  />
+                  {/* Type toggle */}
+                  <div className={styles.typeTabs}>
+                    <button
+                      className={composeType === "note" ? styles.typeTabActive : styles.typeTab}
+                      onClick={() => setComposeType("note")}
+                    >Note</button>
+                    <button
+                      className={composeType === "list" ? styles.typeTabActive : styles.typeTab}
+                      onClick={() => setComposeType("list")}
+                    >List</button>
+                  </div>
+                  {composeType === "note" ? (
+                    <textarea
+                      className={styles.contentInput}
+                      placeholder="Take a note…"
+                      value={newNote}
+                      onChange={(e) => setNewNote(e.target.value)}
+                      rows={3}
+                    />
+                  ) : (
+                    <div className={styles.checklistCompose}>
+                      {checklistDraft.map((ci, i) => (
+                        <div key={i} className={styles.checklistRow}>
+                          <input
+                            type="checkbox"
+                            checked={ci.checked}
+                            onChange={(e) => setChecklistDraft((d) => d.map((x, j) => j === i ? { ...x, checked: e.target.checked } : x))}
+                          />
+                          <input
+                            className={styles.checklistInput}
+                            placeholder="List item"
+                            value={ci.text}
+                            onChange={(e) => setChecklistDraft((d) => d.map((x, j) => j === i ? { ...x, text: e.target.value } : x))}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter") { e.preventDefault(); setChecklistDraft((d) => [...d, { text: "", checked: false }]); }
+                              if (e.key === "Backspace" && !ci.text && checklistDraft.length > 1) {
+                                e.preventDefault();
+                                setChecklistDraft((d) => d.filter((_, j) => j !== i));
+                              }
+                            }}
+                            autoFocus={i === checklistDraft.length - 1 && i > 0}
+                          />
+                          {checklistDraft.length > 1 && (
+                            <button className={styles.checklistRemove} onClick={() => setChecklistDraft((d) => d.filter((_, j) => j !== i))}>✕</button>
+                          )}
+                        </div>
+                      ))}
+                      <button className={styles.btnGhost} style={{ fontSize: "0.8rem", padding: "0.25rem 0.5rem" }}
+                        onClick={() => setChecklistDraft((d) => [...d, { text: "", checked: false }])}>
+                        + Add item
+                      </button>
+                    </div>
+                  )}
                   <div className={styles.composeActions}>
-                    <button className={styles.btnGhost} onClick={() => { setComposing(false); setNewNote(""); setNewTitle(""); }}>
-                      Close
-                    </button>
-                    <button className={styles.btnAccent} onClick={createNote}>
-                      Save
-                    </button>
+                    <button className={styles.btnGhost} onClick={resetCompose}>Close</button>
+                    <button className={styles.btnAccent} onClick={() => void createItem()}>Save</button>
                   </div>
                 </>
               ) : (
-                <span style={{ color: "var(--text-secondary)" }}>Take a note…</span>
+                <div className={styles.composePlaceholder}>
+                  <span onClick={() => { setComposing(true); setComposeType("note"); }}>Take a note…</span>
+                  <button className={styles.composeListBtn} title="New list"
+                    onClick={() => { setComposing(true); setComposeType("list"); }}>
+                    <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor">
+                      <path d="M3 13h2v-2H3v2zm0 4h2v-2H3v2zm0-8h2V7H3v2zm4 4h14v-2H7v2zm0 4h14v-2H7v2zM7 7v2h14V7H7z"/>
+                    </svg>
+                  </button>
+                </div>
               )}
             </div>
           )}
