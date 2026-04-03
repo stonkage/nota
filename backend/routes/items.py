@@ -11,7 +11,7 @@ from sqlalchemy import delete, or_, select
 from sqlalchemy.orm import selectinload
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app_settings import get_all_settings
+from app_settings import get_all_settings, get_setting_raw
 from auth import CurrentUser, Role, get_current_user, require_role
 from database import get_db
 from models import ChecklistItem, Item, ItemShare, ItemType, User
@@ -353,7 +353,11 @@ async def share_item(
     if current_user.role != Role.admin and item.owner_id != db_user.id:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only the owner can share")
 
-    target = (await db.execute(select(User).where(User.username == body.username))).scalar_one_or_none()
+    # Respect case_insensitive_usernames setting when looking up the share target
+    lookup_name = body.username.strip()
+    if await get_setting_raw(db, "case_insensitive_usernames") == "true":
+        lookup_name = lookup_name.lower()
+    target = (await db.execute(select(User).where(User.sub == lookup_name))).scalar_one_or_none()
     if target is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
     if target.id == db_user.id:
