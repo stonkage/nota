@@ -12,6 +12,24 @@ function applyTextSize(size: TextSize) {
   localStorage.setItem("textSize", size);
 }
 
+const ACCENT_COLORS: { label: string; color: string; dark: string }[] = [
+  { label: "Yellow",  color: "#fbbc04", dark: "#e3a900" },
+  { label: "Blue",    color: "#8ab4f8", dark: "#669df6" },
+  { label: "Green",   color: "#81c995", dark: "#5bb974" },
+  { label: "Red",     color: "#f28b82", dark: "#e66459" },
+  { label: "Purple",  color: "#d7aefb", dark: "#c58af9" },
+  { label: "Teal",    color: "#a8f0e6", dark: "#7ae8d8" },
+  { label: "Pink",    color: "#fdcfe8", dark: "#fcb0d5" },
+  { label: "Orange",  color: "#fc9c4a", dark: "#f0801c" },
+];
+
+function applyAccentColor(color: string, dark: string) {
+  document.documentElement.style.setProperty("--accent", color);
+  document.documentElement.style.setProperty("--accent-dark", dark);
+  localStorage.setItem("accentColor", color);
+  localStorage.setItem("accentDark", dark);
+}
+
 async function fireConfetti() {
   const confetti = (await import("canvas-confetti")).default;
   void confetti({ particleCount: 120, spread: 70, origin: { y: 0.6 } });
@@ -165,6 +183,7 @@ function DashboardPage({ user }: { user: SessionUser }) {
   const [theme, setTheme] = useState<"dark" | "light">("dark");
   const [confettiEnabled, setConfettiEnabled] = useState(true);
   const [textSize, setTextSize] = useState<TextSize>("medium");
+  const [accentColor, setAccentColor] = useState(ACCENT_COLORS[0].color);
   const [backupIncludeTrashed, setBackupIncludeTrashed] = useState(false);
   const [backupIncludeArchived, setBackupIncludeArchived] = useState(true);
   const [backupMsg, setBackupMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -229,6 +248,13 @@ function DashboardPage({ user }: { user: SessionUser }) {
     }
     const savedConfetti = localStorage.getItem("confettiEnabled");
     if (savedConfetti === "false") setConfettiEnabled(false);
+    const savedAccent = localStorage.getItem("accentColor");
+    const savedDark = localStorage.getItem("accentDark");
+    if (savedAccent && savedDark) {
+      document.documentElement.style.setProperty("--accent", savedAccent);
+      document.documentElement.style.setProperty("--accent-dark", savedDark);
+      setAccentColor(savedAccent);
+    }
   }, []);
 
   function applyTheme(t: "light" | "dark") {
@@ -1052,6 +1078,20 @@ function DashboardPage({ user }: { user: SessionUser }) {
                       <button key={s} className={`${styles.themeBtn} ${textSize === s ? styles.themeBtnActive : ""}`}
                         onClick={() => { setTextSize(s); applyTextSize(s); }}
                         style={{ textTransform: "capitalize" }}>{s}</button>
+                    ))}
+                  </div>
+                </div>
+                <div className={styles.settingsField}>
+                  <label className={styles.settingsLabel}>Accent colour</label>
+                  <div className={styles.accentSwatches}>
+                    {ACCENT_COLORS.map(({ label, color, dark }) => (
+                      <button
+                        key={color}
+                        title={label}
+                        className={`${styles.accentSwatch} ${accentColor === color ? styles.accentSwatchActive : ""}`}
+                        style={{ background: color }}
+                        onClick={() => { setAccentColor(color); applyAccentColor(color, dark); }}
+                      />
                     ))}
                   </div>
                 </div>
