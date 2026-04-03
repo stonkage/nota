@@ -124,6 +124,7 @@ function DashboardPage({ user }: { user: SessionUser }) {
   const [settingMinPwLen, setSettingMinPwLen] = useState(8);
   const [settingAutoArchive, setSettingAutoArchive] = useState(false);
   const [settingTrashDays, setSettingTrashDays] = useState(30);
+  const [settingCaseInsensitive, setSettingCaseInsensitive] = useState(true);
   const [settingAdminMsg, setSettingAdminMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [theme, setTheme] = useState<"dark" | "light">("dark");
 
@@ -221,10 +222,12 @@ function DashboardPage({ user }: { user: SessionUser }) {
             min_password_length: number;
             auto_archive_completed_lists: boolean;
             trash_retention_days: number;
+            case_insensitive_usernames: boolean;
           };
           setSettingMinPwLen(sd.min_password_length);
           setSettingAutoArchive(sd.auto_archive_completed_lists);
           setSettingTrashDays(sd.trash_retention_days);
+          setSettingCaseInsensitive(sd.case_insensitive_usernames);
         }
       }
     } catch { /* ignore */ }
@@ -272,6 +275,7 @@ function DashboardPage({ user }: { user: SessionUser }) {
         min_password_length: settingMinPwLen,
         auto_archive_completed_lists: settingAutoArchive,
         trash_retention_days: settingTrashDays,
+        case_insensitive_usernames: settingCaseInsensitive,
       }),
     });
     if (res.ok) {
@@ -1035,6 +1039,12 @@ function DashboardPage({ user }: { user: SessionUser }) {
                     </label>
                   </div>
                   <div className={styles.settingsField}>
+                    <label className={styles.settingsCheckRow}>
+                      <input type="checkbox" checked={settingCaseInsensitive} onChange={(e) => setSettingCaseInsensitive(e.target.checked)} />
+                      <span>Case-insensitive usernames</span>
+                    </label>
+                  </div>
+                  <div className={styles.settingsField}>
                     <label className={styles.settingsLabel}>Keep trash for days (0 = forever)</label>
                     <input className={styles.settingsInput} type="number" min={0} max={3650} value={settingTrashDays}
                       onChange={(e) => setSettingTrashDays(Math.max(0, Math.min(3650, parseInt(e.target.value) || 0)))} />
@@ -1065,11 +1075,6 @@ function DashboardPage({ user }: { user: SessionUser }) {
       {composing && (
         <div className={styles.modalOverlay} onClick={resetCompose}>
           <div className={styles.modal} onClick={(e) => e.stopPropagation()}>
-            <div className={styles.modalTypeTabs}>
-              <button className={composeType === "note" ? styles.typeTabActive : styles.typeTab} onClick={() => setComposeType("note")}>Note</button>
-              <button className={composeType === "list" ? styles.typeTabActive : styles.typeTab} onClick={() => setComposeType("list")}>List</button>
-              <button className={composeType === "image" ? styles.typeTabActive : styles.typeTab} onClick={() => setComposeType("image")}>Image</button>
-            </div>
             <input
               className={styles.titleInput}
               placeholder="Title (optional)"
@@ -1482,6 +1487,9 @@ function NoteCard({
       )}
       {item.is_shared_with_me && (
         <div className={styles.sharedBadge}>Shared by {item.owner_username}</div>
+      )}
+      {!item.is_shared_with_me && item.shares?.length > 0 && (
+        <div className={styles.sharedBadge}>Shared with {item.shares.length} user{item.shares.length !== 1 ? "s" : ""}</div>
       )}
       {item.labels?.length > 0 && (
         <div className={styles.cardLabelRow}>

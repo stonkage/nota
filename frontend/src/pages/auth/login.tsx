@@ -11,6 +11,10 @@ export default function LoginPage() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
+  function onFocus(e: React.FocusEvent<HTMLInputElement>) {
+    setTimeout(() => e.target.scrollIntoView({ behavior: "smooth", block: "center" }), 150);
+  }
+
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     setError(null);
@@ -55,6 +59,7 @@ export default function LoginPage() {
               placeholder="Username"
               value={username}
               onChange={(e) => setUsername(e.target.value)}
+              onFocus={onFocus}
               required
               autoFocus
             />
@@ -64,6 +69,7 @@ export default function LoginPage() {
               placeholder="Password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
+              onFocus={onFocus}
               required
             />
             {error && <p style={styles.error}>{error}</p>}
@@ -97,11 +103,13 @@ export const getServerSideProps: GetServerSideProps = async ({ req, res }) => {
 
 const styles: Record<string, CSSProperties> = {
   page: {
-    minHeight: "100vh",
+    minHeight: "100dvh",
     display: "flex",
     alignItems: "center",
     justifyContent: "center",
     background: "#202124",
+    padding: "1rem",
+    overflowY: "auto",
   },
   card: {
     background: "#2d2e30",

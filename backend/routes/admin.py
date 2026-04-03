@@ -31,6 +31,7 @@ class AppSettingsResponse(BaseModel):
     min_password_length: int
     auto_archive_completed_lists: bool
     trash_retention_days: int
+    case_insensitive_usernames: bool
 
 
 class UserListItem(BaseModel):
@@ -65,6 +66,7 @@ class AppSettingsUpdate(BaseModel):
     min_password_length: int | None = None
     auto_archive_completed_lists: bool | None = None
     trash_retention_days: int | None = None
+    case_insensitive_usernames: bool | None = None
 
     @field_validator("min_password_length")
     @classmethod
@@ -115,6 +117,8 @@ async def update_settings(
         updates["auto_archive_completed_lists"] = "true" if body.auto_archive_completed_lists else "false"
     if body.trash_retention_days is not None:
         updates["trash_retention_days"] = str(body.trash_retention_days)
+    if body.case_insensitive_usernames is not None:
+        updates["case_insensitive_usernames"] = "true" if body.case_insensitive_usernames else "false"
 
     for key, value in updates.items():
         result = await db.execute(select(AppSetting).where(AppSetting.key == key))

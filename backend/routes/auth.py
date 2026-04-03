@@ -14,7 +14,7 @@ from pydantic import BaseModel, field_validator
 from sqlalchemy import func, select  # noqa: F401 (func used below)
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app_settings import get_setting_raw
+from app_settings import get_all_settings, get_setting_raw
 from auth import JWT_EXPIRY_HOURS, Role, create_access_token, CurrentUser, get_current_user
 from database import get_db
 from models import User
@@ -31,6 +31,14 @@ async def _get_min_password_length(db: AsyncSession) -> int:
         return max(0, int(raw))
     except ValueError:
         return 8
+
+
+async def _normalise_username(username: str, db: AsyncSession) -> str:
+    """Lowercase username if case_insensitive_usernames setting is enabled."""
+    raw = await get_setting_raw(db, "case_insensitive_usernames")
+    if raw == "true":
+        return username.strip().lower()
+    return username.strip()
 
 
 def _check_password_length(password: str, min_len: int) -> None:
@@ -93,6 +101,7 @@ async def register(
     min_len = await _get_min_password_length(db)
     _check_password_length(body.password, min_len)
 
+    body.username = await _normalise_username(body.username, db)
     existing = await db.execute(select(User).where(User.sub == body.username))
     if existing.scalar_one_or_none():
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Username already taken")
@@ -132,6 +141,7 @@ async def login(
     body: LoginRequest,
     db: AsyncSession = Depends(get_db),
 ) -> AuthResponse:
+    body.username = await _normalise_username(body.username, db)
     result = await db.execute(select(User).where(User.sub == body.username))
     user = result.scalar_one_or_none()
 

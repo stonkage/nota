@@ -11,6 +11,7 @@ _DEFAULTS: dict[str, str] = {
     "min_password_length": "8",
     "auto_archive_completed_lists": "false",
     "trash_retention_days": "30",
+    "case_insensitive_usernames": "true",
 }
 
 
@@ -34,4 +35,5 @@ async def get_all_settings(db: AsyncSession) -> dict:
         "min_password_length": _int("min_password_length"),
         "auto_archive_completed_lists": raw.get("auto_archive_completed_lists", "false") == "true",
         "trash_retention_days": _int("trash_retention_days"),
+        "case_insensitive_usernames": raw.get("case_insensitive_usernames", "true") == "true",
     }
