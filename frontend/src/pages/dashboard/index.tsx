@@ -254,6 +254,20 @@ function DashboardPage({ user }: { user: SessionUser }) {
             />
           </div>
 
+          {/* Filter strip (visible on mobile where sidebar nav is hidden) */}
+          <div className={styles.filterStrip}>
+            {(["all", "notes", "lists"] as const).map((f) => (
+              <button key={f} className={`${styles.filterChip} ${activeFilter === f ? styles.filterChipActive : ""}`} onClick={() => setActiveFilter(f)}>
+                {f === "all" ? "All" : f.charAt(0).toUpperCase() + f.slice(1)}
+              </button>
+            ))}
+            {allLabels.map((l) => (
+              <button key={l} className={`${styles.filterChip} ${activeFilter === l ? styles.filterChipActive : ""}`} onClick={() => setActiveFilter(l)}>
+                {l}
+              </button>
+            ))}
+          </div>
+
           {/* Compose */}
           {canEdit && (
             <div className={styles.compose}>
@@ -372,6 +386,7 @@ function DashboardPage({ user }: { user: SessionUser }) {
                         onPin={togglePin}
                         onDelete={deleteItem}
                         onEdit={openEdit}
+                        onLabelClick={setActiveFilter}
                       />
                     ))}
                   </div>
@@ -389,6 +404,7 @@ function DashboardPage({ user }: { user: SessionUser }) {
                         onPin={togglePin}
                         onDelete={deleteItem}
                         onEdit={openEdit}
+                        onLabelClick={setActiveFilter}
                       />
                     ))}
                   </div>
@@ -537,12 +553,14 @@ function NoteCard({
   onPin,
   onDelete,
   onEdit,
+  onLabelClick,
 }: {
   item: Item;
   canEdit: boolean;
   onPin: (item: Item) => void;
   onDelete: (id: number) => void;
   onEdit: (item: Item) => void;
+  onLabelClick: (label: string) => void;
 }) {
   const bg = CARD_COLORS[item.color] ?? CARD_COLORS.default;
 
@@ -561,7 +579,9 @@ function NoteCard({
       )}
       {item.labels?.length > 0 && (
         <div className={styles.cardLabelRow}>
-          {item.labels.map((l) => <span key={l} className={styles.labelChip}>{l}</span>)}
+          {item.labels.map((l) => (
+            <span key={l} className={`${styles.labelChip} ${styles.labelChipClickable}`} onClick={(e) => { e.stopPropagation(); onLabelClick(l); }}>{l}</span>
+          ))}
         </div>
       )}
       {canEdit && (

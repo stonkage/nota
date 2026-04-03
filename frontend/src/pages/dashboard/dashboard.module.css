@@ -329,6 +329,42 @@
 
 .labelChip button:hover { color: var(--danger); }
 
+.labelChipClickable { cursor: pointer; }
+.labelChipClickable:hover { background: var(--accent); color: #202124; }
+
+.filterStrip {
+  display: none;
+  overflow-x: auto;
+  gap: 0.5rem;
+  padding-bottom: 1rem;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.filterStrip::-webkit-scrollbar { display: none; }
+
+.filterChip {
+  white-space: nowrap;
+  padding: 0.3rem 0.85rem;
+  background: var(--bg-secondary);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  color: var(--text-secondary);
+  font-size: 0.85rem;
+  font-family: inherit;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
+}
+
+.filterChip:hover { background: var(--bg-hover); color: var(--text-primary); }
+
+.filterChipActive {
+  background: var(--accent) !important;
+  border-color: var(--accent) !important;
+  color: #202124 !important;
+  font-weight: 600;
+}
+
 .cardLabelRow {
   display: flex;
   flex-wrap: wrap;
@@ -501,6 +537,7 @@
 }
 
 @media (max-width: 768px) {
+  .filterStrip { display: flex; }
   .layout {
     flex-direction: column;
   }
