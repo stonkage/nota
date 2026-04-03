@@ -1,8 +1,26 @@
 import Head from "next/head";
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useRef } from "react";
 import { withAuth } from "@/lib/auth";
 import type { SessionUser } from "@/lib/auth";
 import styles from "./dashboard.module.css";
+
+/** Animated close: adds `closing` class, waits for animation, then calls `onDone`. */
+function useCloseModal(duration = 200) {
+  const [closing, setClosing] = useState(false);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const close = useCallback((onDone: () => void) => {
+    setClosing(true);
+    timerRef.current = setTimeout(() => {
+      setClosing(false);
+      onDone();
+    }, duration);
+  }, [duration]);
+
+  useEffect(() => () => { if (timerRef.current) clearTimeout(timerRef.current); }, []);
+
+  return { closing, close };
+}
 
 // ── Types ─────────────────────────────────────────────────────────────────
 
@@ -100,6 +118,11 @@ function DashboardPage({ user }: { user: SessionUser }) {
   const [fabOpen, setFabOpen] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [showProfile, setShowProfile] = useState(false);
+
+  const composeClose = useCloseModal(200);
+  const editClose = useCloseModal(200);
+  const profileClose = useCloseModal(200);
+  const settingsClose = useCloseModal(200);
 
   // User management (admin)
   const [userList, setUserList] = useState<ManagedUser[]>([]);
@@ -396,13 +419,15 @@ function DashboardPage({ user }: { user: SessionUser }) {
   }
 
   function resetCompose() {
-    setComposing(false);
-    setNewNote("");
-    setNewTitle("");
-    setComposeType("note");
-    setChecklistDraft([{ text: "", checked: false }]);
-    setComposeLabels([]);
-    setComposeLabelInput("");
+    composeClose.close(() => {
+      setComposing(false);
+      setNewNote("");
+      setNewTitle("");
+      setComposeType("note");
+      setChecklistDraft([{ text: "", checked: false }]);
+      setComposeLabels([]);
+      setComposeLabelInput("");
+    });
   }
 
   function openCompose() {
@@ -495,7 +520,7 @@ function DashboardPage({ user }: { user: SessionUser }) {
     if (res.ok) {
       const updated = (await res.json()) as Item;
       setItems((prev) => prev.map((i) => (i.id === updated.id ? updated : i)));
-      setEditingItem(null);
+      editClose.close(() => setEditingItem(null));
     }
   }
 
@@ -886,11 +911,11 @@ function DashboardPage({ user }: { user: SessionUser }) {
 
       {/* ── Profile modal ── */}
       {showProfile && (
-        <div className={styles.modalOverlay} onClick={() => setShowProfile(false)}>
+        <div className={`${styles.modalOverlay}${profileClose.closing ? ` ${styles.closing}` : ""}`} onClick={() => profileClose.close(() => setShowProfile(false))}>
           <div className={styles.settingsModal} onClick={(e) => e.stopPropagation()}>
             <div className={styles.settingsHeader}>
               <h2>Profile</h2>
-              <button className={styles.settingsClose} onClick={() => setShowProfile(false)}>
+              <button className={styles.settingsClose} onClick={() => profileClose.close(() => setShowProfile(false))}>
                 <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
               </button>
             </div>
@@ -930,7 +955,7 @@ function DashboardPage({ user }: { user: SessionUser }) {
                   <p className={`${styles.settingsMsg} ${settingProfileMsg.ok ? styles.settingsMsgOk : styles.settingsMsgErr}`}>{settingProfileMsg.text}</p>
                 )}
                 <div className={styles.settingsBtnRow}>
-                  <button className={styles.btnGhost} onClick={() => setShowProfile(false)}>Cancel</button>
+                  <button className={styles.btnGhost} onClick={() => profileClose.close(() => setShowProfile(false))}>Cancel</button>
                   <button className={styles.btnAccent} onClick={() => void saveProfile()}>Save</button>
                 </div>
               </div>
@@ -970,11 +995,11 @@ function DashboardPage({ user }: { user: SessionUser }) {
 
       {/* ── Settings modal ── */}
       {showSettings && (
-        <div className={styles.modalOverlay} onClick={() => setShowSettings(false)}>
+        <div className={`${styles.modalOverlay}${settingsClose.closing ? ` ${styles.closing}` : ""}`} onClick={() => settingsClose.close(() => setShowSettings(false))}>
           <div className={styles.settingsModal} onClick={(e) => e.stopPropagation()}>
             <div className={styles.settingsHeader}>
               <h2>Settings</h2>
-              <button className={styles.settingsClose} onClick={() => setShowSettings(false)}>
+              <button className={styles.settingsClose} onClick={() => settingsClose.close(() => setShowSettings(false))}>
                 <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
               </button>
             </div>
@@ -1090,7 +1115,7 @@ function DashboardPage({ user }: { user: SessionUser }) {
 
       {/* ── Compose modal ── */}
       {composing && (
-        <div className={styles.composeOverlay}>
+        <div className={`${styles.composeOverlay}${composeClose.closing ? ` ${styles.closing}` : ""}`}>
           <div className={styles.composeSheet}>
             <input
               className={styles.titleInput}
@@ -1174,8 +1199,8 @@ function DashboardPage({ user }: { user: SessionUser }) {
 
       {/* ── Edit modal ── */}
       {editingItem && (
-        <div className={styles.modalOverlay} onClick={() => setEditingItem(null)}>
-          <div className={styles.modal} onClick={(e) => e.stopPropagation()}>
+        <div className={`${styles.composeOverlay}${editClose.closing ? ` ${styles.closing}` : ""}`}>
+          <div className={styles.composeSheet}>
             <input
               className={styles.titleInput}
               placeholder="Title"
@@ -1300,7 +1325,7 @@ function DashboardPage({ user }: { user: SessionUser }) {
               <p className={styles.sharedBadge}>Shared by {editingItem.owner_username}</p>
             )}
             <div className={styles.composeActions}>
-              <button className={styles.btnGhost} onClick={() => setEditingItem(null)}>Cancel</button>
+              <button className={styles.btnGhost} onClick={() => editClose.close(() => setEditingItem(null))}>Cancel</button>
               <button className={styles.btnAccent} onClick={() => void saveEdit()}>Save</button>
             </div>
           </div>
