@@ -77,6 +77,7 @@ function DashboardPage({ user }: { user: SessionUser }) {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [fabOpen, setFabOpen] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
+  const [showProfile, setShowProfile] = useState(false);
 
   // Profile state (fetched from /api/me when settings opens)
   const [profile, setProfile] = useState<{
@@ -155,14 +156,10 @@ function DashboardPage({ user }: { user: SessionUser }) {
     localStorage.setItem("theme", t);
   }
 
-  async function openSettings() {
-    setShowSettings(true);
+  async function openProfile() {
+    setShowProfile(true);
     setDrawerOpen(false);
     setSettingProfileMsg(null);
-    setSettingPwMsg(null);
-    setSettingAdminMsg(null);
-    setSettingCurPw("");
-    setSettingNewPw("");
     try {
       const res = await fetch("/api/me");
       if (res.ok) {
@@ -171,6 +168,17 @@ function DashboardPage({ user }: { user: SessionUser }) {
         setSettingDisplayName(data.display_name ?? "");
         setSettingEmail(data.email ?? "");
       }
+    } catch { /* ignore */ }
+  }
+
+  async function openSettings() {
+    setShowSettings(true);
+    setDrawerOpen(false);
+    setSettingPwMsg(null);
+    setSettingAdminMsg(null);
+    setSettingCurPw("");
+    setSettingNewPw("");
+    try {
       if (user.role === "admin") {
         const sr = await fetch("/api/admin/settings");
         if (sr.ok) {
@@ -564,12 +572,14 @@ function DashboardPage({ user }: { user: SessionUser }) {
             </button>
           </nav>
           <div className={styles.drawerFooter}>
-            <span className={styles.avatar} style={{ overflow: "hidden" }}>
-              {profile?.avatar
-                ? <img src={profile.avatar} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
-                : (profile?.display_name ?? user.username)[0]?.toUpperCase()}
-            </span>
-            <div>
+            <button className={styles.avatarBtn} onClick={() => void openProfile()} title="Edit profile">
+              <span className={styles.avatar} style={{ overflow: "hidden" }}>
+                {profile?.avatar
+                  ? <img src={profile.avatar} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+                  : (profile?.display_name ?? user.username)[0]?.toUpperCase()}
+              </span>
+            </button>
+            <div style={{ cursor: "default" }}>
               <div style={{ fontWeight: 500, fontSize: "0.9rem" }}>{profile?.display_name ?? user.username}</div>
               <div style={{ color: "var(--text-secondary)", fontSize: "0.75rem" }}>{user.role}</div>
             </div>
@@ -716,22 +726,18 @@ function DashboardPage({ user }: { user: SessionUser }) {
         )}
       </div>
 
-      {/* ── Settings modal ── */}
-      {showSettings && (
-        <div className={styles.modalOverlay} onClick={() => setShowSettings(false)}>
+      {/* ── Profile modal ── */}
+      {showProfile && (
+        <div className={styles.modalOverlay} onClick={() => setShowProfile(false)}>
           <div className={styles.settingsModal} onClick={(e) => e.stopPropagation()}>
             <div className={styles.settingsHeader}>
-              <h2>Settings</h2>
-              <button className={styles.settingsClose} onClick={() => setShowSettings(false)}>
+              <h2>Profile</h2>
+              <button className={styles.settingsClose} onClick={() => setShowProfile(false)}>
                 <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
               </button>
             </div>
-
             <div className={styles.settingsBody}>
-
-              {/* Profile */}
-              <div className={styles.settingsSection}>
-                <div className={styles.settingsSectionTitle}>Profile</div>
+              <div className={styles.settingsSection} style={{ borderBottom: "none" }}>
                 <div className={styles.avatarUploadRow}>
                   <label className={styles.avatarLarge} title="Click to change photo">
                     {profile?.avatar
@@ -745,11 +751,12 @@ function DashboardPage({ user }: { user: SessionUser }) {
                     />
                   </label>
                   <div>
-                    <button className={styles.avatarUploadBtn}
+                    <div className={styles.settingsName}>{profile?.display_name ?? user.username}</div>
+                    <div className={styles.settingsMeta}>{user.role}</div>
+                    <button className={styles.avatarUploadBtn} style={{ marginTop: "0.5rem" }}
                       onClick={() => { const i = document.querySelector<HTMLInputElement>('input[accept="image/*"]'); i?.click(); }}>
                       Change photo
                     </button>
-                    <div className={styles.settingsHint}>Tap avatar or button to upload</div>
                   </div>
                 </div>
                 <div className={styles.settingsField}>
@@ -777,9 +784,26 @@ function DashboardPage({ user }: { user: SessionUser }) {
                   </p>
                 )}
                 <div className={styles.settingsBtnRow}>
-                  <button className={styles.btnAccent} onClick={() => void saveProfile()}>Save profile</button>
+                  <button className={styles.btnGhost} onClick={() => setShowProfile(false)}>Cancel</button>
+                  <button className={styles.btnAccent} onClick={() => void saveProfile()}>Save</button>
                 </div>
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── Settings modal ── */}
+      {showSettings && (
+        <div className={styles.modalOverlay} onClick={() => setShowSettings(false)}>
+          <div className={styles.settingsModal} onClick={(e) => e.stopPropagation()}>
+            <div className={styles.settingsHeader}>
+              <h2>Settings</h2>
+              <button className={styles.settingsClose} onClick={() => setShowSettings(false)}>
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+              </button>
+            </div>
+            <div className={styles.settingsBody}>
 
               {/* Appearance */}
               <div className={styles.settingsSection}>
@@ -802,7 +826,7 @@ function DashboardPage({ user }: { user: SessionUser }) {
 
               {/* Security */}
               <div className={styles.settingsSection}>
-                <div className={styles.settingsSectionTitle}>Security</div>
+                <div className={styles.settingsSectionTitle}>Change password</div>
                 <div className={styles.settingsField}>
                   <label className={styles.settingsLabel}>Current password</label>
                   <input
@@ -837,11 +861,10 @@ function DashboardPage({ user }: { user: SessionUser }) {
                 </div>
               </div>
 
-              {/* Admin settings */}
+              {/* Admin */}
               {user.role === "admin" && (
                 <div className={styles.settingsSection}>
                   <div className={styles.settingsSectionTitle}>Admin</div>
-
                   <div className={styles.settingsField}>
                     <label className={styles.settingsLabel}>Minimum password length (0 = no minimum)</label>
                     <input
@@ -853,10 +876,9 @@ function DashboardPage({ user }: { user: SessionUser }) {
                       onChange={(e) => setSettingMinPwLen(Math.max(0, Math.min(128, parseInt(e.target.value) || 0)))}
                     />
                     <span className={styles.settingsHint}>
-                      {settingMinPwLen === 0 ? "No minimum — any length accepted" : `Passwords must be at least ${settingMinPwLen} characters`}
+                      {settingMinPwLen === 0 ? "No minimum" : `At least ${settingMinPwLen} characters`}
                     </span>
                   </div>
-
                   <div className={styles.settingsField}>
                     <label className={styles.settingsCheckRow}>
                       <input
@@ -866,11 +888,9 @@ function DashboardPage({ user }: { user: SessionUser }) {
                       />
                       <span>Auto-archive completed lists</span>
                     </label>
-                    <span className={styles.settingsHint}>When all items in a list are checked, the list moves to Archive automatically.</span>
                   </div>
-
                   <div className={styles.settingsField}>
-                    <label className={styles.settingsLabel}>Keep trash for (days, 0 = forever)</label>
+                    <label className={styles.settingsLabel}>Keep trash for days (0 = forever)</label>
                     <input
                       className={styles.settingsInput}
                       type="number"
@@ -880,10 +900,9 @@ function DashboardPage({ user }: { user: SessionUser }) {
                       onChange={(e) => setSettingTrashDays(Math.max(0, Math.min(3650, parseInt(e.target.value) || 0)))}
                     />
                     <span className={styles.settingsHint}>
-                      {settingTrashDays === 0 ? "Trash is kept forever until manually deleted" : `Items in trash are permanently deleted after ${settingTrashDays} day${settingTrashDays !== 1 ? "s" : ""}`}
+                      {settingTrashDays === 0 ? "Keep forever" : `Delete after ${settingTrashDays} day${settingTrashDays !== 1 ? "s" : ""}`}
                     </span>
                   </div>
-
                   {settingAdminMsg && (
                     <p className={`${styles.settingsMsg} ${settingAdminMsg.ok ? styles.settingsMsgOk : styles.settingsMsgErr}`}>
                       {settingAdminMsg.text}
@@ -895,11 +914,11 @@ function DashboardPage({ user }: { user: SessionUser }) {
                 </div>
               )}
 
-              {/* Account */}
+              {/* Sign out */}
               <div className={styles.settingsSection}>
                 <div className={styles.settingsSectionTitle}>Account</div>
                 <p className={styles.settingsHint} style={{ marginBottom: "0.75rem" }}>
-                  Signed in as <strong>{user.username}</strong> ({user.role})
+                  Signed in as <strong>{user.username}</strong>
                 </p>
                 <a href="/auth/logout" className={styles.btnDanger}>Sign out</a>
               </div>
