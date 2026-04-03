@@ -1090,8 +1090,8 @@ function DashboardPage({ user }: { user: SessionUser }) {
 
       {/* ── Compose modal ── */}
       {composing && (
-        <div className={styles.modalOverlay} onClick={resetCompose}>
-          <div className={styles.modal} onClick={(e) => e.stopPropagation()}>
+        <div className={styles.composeOverlay}>
+          <div className={styles.composeSheet}>
             <input
               className={styles.titleInput}
               placeholder="Title (optional)"

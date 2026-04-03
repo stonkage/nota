@@ -442,6 +442,22 @@
 
 /* ── Modals ──────────────────────────────────────────────────────────────── */
 
+@keyframes overlayIn {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+
+@keyframes sheetUp {
+  from { transform: translateY(100%); }
+  to   { transform: translateY(0); }
+}
+
+@keyframes scaleIn {
+  from { opacity: 0; transform: scale(0.95) translateY(8px); }
+  to   { opacity: 1; transform: scale(1)    translateY(0); }
+}
+
+/* Dimmed overlay (edit / profile / settings) */
 .modalOverlay {
   position: fixed;
   inset: 0;
@@ -451,8 +467,30 @@
   justify-content: center;
   z-index: 100;
   padding: 1rem;
+  animation: overlayIn 0.18s ease;
 }
 
+/* Compose: full-screen slide-up sheet, no dim */
+.composeOverlay {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  animation: overlayIn 0.15s ease;
+}
+
+.composeSheet {
+  background: var(--bg-card);
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  padding: 1.25rem 1rem;
+  animation: sheetUp 0.22s cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+/* Regular modal panel (edit / profile / settings interior) */
 .modal {
   background: var(--bg-card);
   border: 1px solid var(--border);
@@ -461,6 +499,7 @@
   width: 100%;
   max-width: 520px;
   box-shadow: 0 8px 32px rgba(0,0,0,0.6);
+  animation: scaleIn 0.2s cubic-bezier(0.32, 0.72, 0, 1);
 }
 
 .modalTypeTabs {
@@ -635,7 +674,9 @@
   display: flex;
   justify-content: flex-end;
   gap: 0.5rem;
-  margin-top: 0.75rem;
+  margin-top: auto;
+  padding-top: 1rem;
+  border-top: 1px solid var(--border);
 }
 
 .btnGhost {
@@ -752,6 +793,7 @@
   width: 100%;
   max-width: 560px;
   max-height: 90dvh;
+  animation: scaleIn 0.2s cubic-bezier(0.32, 0.72, 0, 1);
   max-height: 90vh;
   overflow-y: auto;
   box-shadow: 0 8px 32px rgba(0,0,0,0.6);
