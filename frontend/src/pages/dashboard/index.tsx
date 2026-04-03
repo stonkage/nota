@@ -591,10 +591,12 @@ function DashboardPage({ user }: { user: SessionUser }) {
   const filtered = activeItems.filter((i) => {
     if (activeFilter === "notes" && i.item_type !== "note") return false;
     if (activeFilter === "lists" && i.item_type !== "list") return false;
+    if (activeFilter === "images" && i.item_type !== "image") return false;
     if (
       activeFilter !== "all" &&
       activeFilter !== "notes" &&
       activeFilter !== "lists" &&
+      activeFilter !== "images" &&
       !(i.labels ?? []).includes(activeFilter)
     )
       return false;
@@ -677,6 +679,12 @@ function DashboardPage({ user }: { user: SessionUser }) {
               onClick={() => handleFilterClick("lists")}
             >
               <IconList /> Lists
+            </button>
+            <button
+              className={`${styles.navBtn} ${activeFilter === "images" ? styles.navActive : ""}`}
+              onClick={() => handleFilterClick("images")}
+            >
+              <IconImage /> Images
             </button>
             {allLabels.length > 0 && (
               <>
