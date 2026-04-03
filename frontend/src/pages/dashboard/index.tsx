@@ -566,6 +566,12 @@ function DashboardPage({ user }: { user: SessionUser }) {
     if (res.status === 204) setItems((prev) => prev.filter((i) => i.id !== id));
   }
 
+  async function emptyTrash() {
+    if (!confirm("Permanently delete all items in trash? This cannot be undone.")) return;
+    await Promise.all(trashed.map((i) => fetch(`/api/items/${i.id}`, { method: "DELETE" })));
+    setItems((prev) => prev.filter((i) => !i.trashed));
+  }
+
   async function toggleChecklistItem(item: Item, index: number) {
     const updatedChecklist = item.checklist_items.map((ci, i) =>
       i === index ? { ...ci, checked: !ci.checked } : ci
@@ -752,7 +758,10 @@ function DashboardPage({ user }: { user: SessionUser }) {
             <>
               {trashed.length > 0 ? (
                 <>
-                  <p className={styles.trashHint}>Items in trash are deleted permanently when you choose.</p>
+                  <div className={styles.trashToolbar}>
+                    <p className={styles.trashHint}>Items in trash are deleted permanently when you choose.</p>
+                    <button className={styles.btnDanger} onClick={() => void emptyTrash()}>Empty trash</button>
+                  </div>
                   <div className={styles.grid}>
                     {trashed.map((item) => (
                       <NoteCard
