@@ -78,7 +78,7 @@ async def register(
 
     # First registered user becomes admin; everyone else starts as viewer
     count = (await db.execute(select(func.count()).select_from(User))).scalar_one()
-    role = Role.admin if count == 0 else Role.viewer
+    role = Role.admin if count == 0 else Role.editor
 
     now = datetime.now(timezone.utc)
     user = User(
