@@ -1,11 +1,5 @@
 """
-routes/items.py — CRUD for notes / checklists (Google Keep-style cards).
-
-Permissions:
-  GET    /items          viewer, editor, admin
-  POST   /items          editor, admin
-  PUT    /items/{id}     editor, admin  (owner or admin)
-  DELETE /items/{id}     editor, admin  (owner or admin)
+routes/items.py — CRUD for notes / checklists / images + sharing.
 """
 
 from datetime import datetime, timedelta, timezone
@@ -13,14 +7,14 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, field_validator
-from sqlalchemy import delete, select
+from sqlalchemy import delete, or_, select
 from sqlalchemy.orm import selectinload
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app_settings import get_all_settings
 from auth import CurrentUser, Role, get_current_user, require_role
 from database import get_db
-from models import ChecklistItem, Item, ItemType, User
+from models import ChecklistItem, Item, ItemShare, ItemType, User
 
 router = APIRouter(tags=["items"])
 
@@ -32,6 +26,16 @@ class ChecklistItemSchema(BaseModel):
     text: str
     checked: bool = False
     position: int = 0
+
+    class Config:
+        from_attributes = True
+
+
+class ShareInfo(BaseModel):
+    user_id: int
+    username: str
+    display_name: str | None
+    can_edit: bool
 
     class Config:
         from_attributes = True
@@ -67,12 +71,20 @@ class ItemUpdate(BaseModel):
     checklist_items: list[ChecklistItemSchema] | None = None
 
 
+class ShareRequest(BaseModel):
+    username: str
+    can_edit: bool = True
+
+
 class ItemResponse(ItemBase):
     id: int
     owner_id: int
+    owner_username: str = ""
     trashed_at: datetime | None
     created_at: datetime
     updated_at: datetime
+    shares: list[ShareInfo] = []
+    is_shared_with_me: bool = False
 
     class Config:
         from_attributes = True
@@ -90,7 +102,12 @@ async def _get_db_user(sub: str, db: AsyncSession) -> User:
 
 async def _get_item_or_404(item_id: int, db: AsyncSession) -> Item:
     result = await db.execute(
-        select(Item).where(Item.id == item_id).options(selectinload(Item.checklist_items))
+        select(Item)
+        .where(Item.id == item_id)
+        .options(
+            selectinload(Item.checklist_items),
+            selectinload(Item.shares).selectinload(ItemShare.user),
+        )
     )
     item = result.scalar_one_or_none()
     if item is None:
@@ -98,11 +115,44 @@ async def _get_item_or_404(item_id: int, db: AsyncSession) -> Item:
     return item
 
 
-def _assert_owner_or_admin(item: Item, db_user: User, current_user: CurrentUser) -> None:
+def _assert_can_view(item: Item, db_user: User, current_user: CurrentUser) -> None:
     if current_user.role == Role.admin:
         return
-    if item.owner_id != db_user.id:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not your item")
+    if item.owner_id == db_user.id:
+        return
+    if any(s.user_id == db_user.id for s in item.shares):
+        return
+    raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="No access")
+
+
+def _assert_can_edit(item: Item, db_user: User, current_user: CurrentUser) -> None:
+    if current_user.role == Role.admin:
+        return
+    if item.owner_id == db_user.id:
+        return
+    share = next((s for s in item.shares if s.user_id == db_user.id), None)
+    if share and share.can_edit:
+        return
+    raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="No edit access")
+
+
+def _build_response(item: Item, db_user_id: int) -> dict:
+    shares = [
+        ShareInfo(
+            user_id=s.user_id,
+            username=s.user.username,
+            display_name=s.user.display_name,
+            can_edit=s.can_edit,
+        )
+        for s in item.shares
+    ]
+    return {
+        **{c.key: getattr(item, c.key) for c in item.__table__.columns},
+        "checklist_items": item.checklist_items,
+        "shares": shares,
+        "is_shared_with_me": item.owner_id != db_user_id,
+        "owner_username": item.owner.username if item.owner else "",
+    }
 
 
 async def _cleanup_expired_trash(owner_id: int, retention_days: int, db: AsyncSession) -> None:
@@ -120,31 +170,44 @@ async def _cleanup_expired_trash(owner_id: int, retention_days: int, db: AsyncSe
 
 # ─── Routes ────────────────────────────────────────────────────────────────
 
-@router.get("/items", response_model=list[ItemResponse])
+@router.get("/items", response_model=list[dict])
 async def list_items(
     current_user: CurrentUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
-) -> list[Item]:
+) -> list[dict]:
     db_user = await _get_db_user(current_user.sub, db)
 
     settings = await get_all_settings(db)
     await _cleanup_expired_trash(db_user.id, settings["trash_retention_days"], db)
 
+    # Own items + items shared with me
     result = await db.execute(
         select(Item)
-        .where(Item.owner_id == db_user.id)
-        .options(selectinload(Item.checklist_items))
+        .where(
+            or_(
+                Item.owner_id == db_user.id,
+                Item.id.in_(
+                    select(ItemShare.item_id).where(ItemShare.user_id == db_user.id)
+                ),
+            )
+        )
+        .options(
+            selectinload(Item.checklist_items),
+            selectinload(Item.shares).selectinload(ItemShare.user),
+            selectinload(Item.owner),
+        )
         .order_by(Item.pinned.desc(), Item.updated_at.desc())
     )
-    return list(result.scalars().all())
+    items = result.scalars().all()
+    return [_build_response(item, db_user.id) for item in items]
 
 
-@router.post("/items", response_model=ItemResponse, status_code=status.HTTP_201_CREATED)
+@router.post("/items", response_model=dict, status_code=status.HTTP_201_CREATED)
 async def create_item(
     body: ItemCreate,
     current_user: CurrentUser = Depends(require_role(Role.editor, Role.admin)),
     db: AsyncSession = Depends(get_db),
-) -> Item:
+) -> dict:
     db_user = await _get_db_user(current_user.sub, db)
 
     item = Item(
@@ -154,6 +217,7 @@ async def create_item(
         color=body.color,
         pinned=body.pinned,
         archived=body.archived,
+        labels=body.labels,
         owner_id=db_user.id,
     )
     db.add(item)
@@ -168,32 +232,31 @@ async def create_item(
         ))
 
     await db.flush()
-    await db.refresh(item, ["checklist_items"])
-    return item
+    await db.refresh(item, ["checklist_items", "shares", "owner"])
+    return _build_response(item, db_user.id)
 
 
-@router.put("/items/{item_id}", response_model=ItemResponse)
+@router.put("/items/{item_id}", response_model=dict)
 async def update_item(
     item_id: int,
     body: ItemUpdate,
     current_user: CurrentUser = Depends(require_role(Role.editor, Role.admin)),
     db: AsyncSession = Depends(get_db),
-) -> Item:
+) -> dict:
     db_user = await _get_db_user(current_user.sub, db)
     item = await _get_item_or_404(item_id, db)
-    _assert_owner_or_admin(item, db_user, current_user)
+    _assert_can_edit(item, db_user, current_user)
 
     for field, value in body.model_dump(
         exclude_none=True, exclude={"checklist_items", "trashed"}
     ).items():
         setattr(item, field, value)
 
-    # Handle trashed with timestamp
     if body.trashed is not None:
         item.trashed = body.trashed
         item.trashed_at = datetime.now(timezone.utc) if body.trashed else None
         if body.trashed:
-            item.archived = False  # un-archive when trashing
+            item.archived = False
 
     item.updated_at = datetime.now(timezone.utc)
 
@@ -210,9 +273,8 @@ async def update_item(
             ))
 
     await db.flush()
-    await db.refresh(item, ["checklist_items"])
+    await db.refresh(item, ["checklist_items", "shares", "owner"])
 
-    # Auto-archive completed lists
     if (
         item.item_type == ItemType.list
         and not item.archived
@@ -225,7 +287,7 @@ async def update_item(
                 item.archived = True
                 await db.flush()
 
-    return item
+    return _build_response(item, db_user.id)
 
 
 @router.delete("/items/{item_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -236,5 +298,87 @@ async def delete_item(
 ) -> None:
     db_user = await _get_db_user(current_user.sub, db)
     item = await _get_item_or_404(item_id, db)
-    _assert_owner_or_admin(item, db_user, current_user)
+    # Only owner or admin can permanently delete
+    if current_user.role != Role.admin and item.owner_id != db_user.id:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only the owner can delete")
     await db.delete(item)
+
+
+# ─── Share routes ───────────────────────────────────────────────────────────
+
+@router.get("/items/{item_id}/shares", response_model=list[ShareInfo])
+async def get_shares(
+    item_id: int,
+    current_user: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> list[ShareInfo]:
+    db_user = await _get_db_user(current_user.sub, db)
+    item = await _get_item_or_404(item_id, db)
+    _assert_can_view(item, db_user, current_user)
+    return [
+        ShareInfo(
+            user_id=s.user_id,
+            username=s.user.username,
+            display_name=s.user.display_name,
+            can_edit=s.can_edit,
+        )
+        for s in item.shares
+    ]
+
+
+@router.post("/items/{item_id}/shares", status_code=status.HTTP_201_CREATED, response_model=ShareInfo)
+async def share_item(
+    item_id: int,
+    body: ShareRequest,
+    current_user: CurrentUser = Depends(require_role(Role.editor, Role.admin)),
+    db: AsyncSession = Depends(get_db),
+) -> ShareInfo:
+    db_user = await _get_db_user(current_user.sub, db)
+    item = await _get_item_or_404(item_id, db)
+
+    if current_user.role != Role.admin and item.owner_id != db_user.id:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only the owner can share")
+
+    target = (await db.execute(select(User).where(User.username == body.username))).scalar_one_or_none()
+    if target is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
+    if target.id == db_user.id:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Cannot share with yourself")
+
+    existing = (await db.execute(
+        select(ItemShare).where(ItemShare.item_id == item_id, ItemShare.user_id == target.id)
+    )).scalar_one_or_none()
+
+    if existing:
+        existing.can_edit = body.can_edit
+        share = existing
+    else:
+        share = ItemShare(item_id=item_id, user_id=target.id, can_edit=body.can_edit)
+        db.add(share)
+
+    await db.flush()
+    await db.refresh(share)
+    return ShareInfo(
+        user_id=target.id,
+        username=target.username,
+        display_name=target.display_name,
+        can_edit=share.can_edit,
+    )
+
+
+@router.delete("/items/{item_id}/shares/{user_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def remove_share(
+    item_id: int,
+    user_id: int,
+    current_user: CurrentUser = Depends(require_role(Role.editor, Role.admin)),
+    db: AsyncSession = Depends(get_db),
+) -> None:
+    db_user = await _get_db_user(current_user.sub, db)
+    item = await _get_item_or_404(item_id, db)
+
+    if current_user.role != Role.admin and item.owner_id != db_user.id and db_user.id != user_id:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not allowed")
+
+    await db.execute(
+        delete(ItemShare).where(ItemShare.item_id == item_id, ItemShare.user_id == user_id)
+    )

@@ -37,6 +37,7 @@ def _now() -> datetime:
 class ItemType(PyEnum):
     note = "note"
     list = "list"
+    image = "image"
 
 
 class User(Base):
@@ -81,6 +82,21 @@ class Item(Base):
     checklist_items = relationship(
         "ChecklistItem", back_populates="item", cascade="all, delete-orphan"
     )
+    shares = relationship("ItemShare", back_populates="item", cascade="all, delete-orphan")
+
+
+class ItemShare(Base):
+    """Grants a user access to an item they don't own."""
+
+    __tablename__ = "item_shares"
+
+    id = Column(Integer, primary_key=True, index=True)
+    item_id = Column(Integer, ForeignKey("items.id", ondelete="CASCADE"), nullable=False, index=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    can_edit = Column(Boolean, nullable=False, default=True)
+
+    item = relationship("Item", back_populates="shares")
+    user = relationship("User")
 
 
 class ChecklistItem(Base):

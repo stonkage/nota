@@ -1018,6 +1018,152 @@
   color: var(--text-primary);
 }
 
+/* ── Image cards ─────────────────────────────────────────────────────────── */
+
+.cardImage {
+  width: calc(100% + 2rem);
+  margin: -0.875rem -1rem 0.5rem;
+  display: block;
+  border-radius: 8px 8px 0 0;
+  max-height: 280px;
+  object-fit: cover;
+}
+
+/* ── Image compose ───────────────────────────────────────────────────────── */
+
+.imageUploadArea {
+  margin-bottom: 0.5rem;
+}
+
+.imageDropZone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 2rem 1rem;
+  border: 2px dashed var(--border);
+  border-radius: var(--radius);
+  cursor: pointer;
+  color: var(--text-secondary);
+  font-size: 0.9rem;
+  transition: border-color 0.15s;
+}
+.imageDropZone:hover { border-color: var(--accent); }
+
+.imagePreviewWrap {
+  position: relative;
+  display: inline-block;
+  width: 100%;
+}
+
+.imagePreview {
+  width: 100%;
+  max-height: 280px;
+  object-fit: cover;
+  border-radius: var(--radius);
+  display: block;
+}
+
+.imageRemoveBtn {
+  position: absolute;
+  top: 0.375rem;
+  right: 0.375rem;
+  background: rgba(0,0,0,0.6);
+  border: none;
+  color: #fff;
+  border-radius: 50%;
+  width: 28px;
+  height: 28px;
+  font-size: 0.75rem;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* ── Shared badge ────────────────────────────────────────────────────────── */
+
+.sharedBadge {
+  font-size: 0.72rem;
+  color: var(--text-secondary);
+  margin-top: 0.25rem;
+  font-style: italic;
+}
+
+/* ── Share section in edit modal ─────────────────────────────────────────── */
+
+.shareSection {
+  margin-top: 0.75rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--border);
+}
+
+.shareSectionTitle {
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+  margin-bottom: 0.5rem;
+}
+
+.shareList {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  margin-bottom: 0.5rem;
+}
+
+.shareRow {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.shareAvatar {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: #202124;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.7rem;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.shareUsername {
+  flex: 1;
+  font-size: 0.85rem;
+  color: var(--text-primary);
+}
+
+.shareRole {
+  font-size: 0.72rem;
+  color: var(--text-secondary);
+}
+
+.shareInputRow {
+  display: flex;
+  gap: 0.375rem;
+}
+
+.shareInput {
+  flex: 1;
+  background: var(--bg-secondary);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 0.875rem;
+  padding: 0.4rem 0.625rem;
+  outline: none;
+  transition: border-color 0.15s;
+}
+.shareInput:focus { border-color: var(--accent); }
+
 /* ── Empty state ─────────────────────────────────────────────────────────── */
 
 .empty {

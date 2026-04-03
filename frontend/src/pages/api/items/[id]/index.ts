@@ -9,25 +9,17 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   if (req.method !== "PUT" && req.method !== "DELETE") return res.status(405).end();
 
   const session = await getIronSession<SessionData>(req, res, SESSION_OPTIONS);
-  if (!session.user || !session.token) {
-    return res.status(401).json({ error: "Not authenticated" });
-  }
+  if (!session.user || !session.token) return res.status(401).json({ error: "Not authenticated" });
 
   const { id } = req.query as { id: string };
 
   const backendRes = await fetch(`${BACKEND_URL}/items/${id}`, {
     method: req.method,
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${session.token}`,
-    },
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${session.token}` },
     body: req.method === "PUT" ? JSON.stringify(req.body) : undefined,
   });
 
-  if (backendRes.status === 204) {
-    return res.status(204).end();
-  }
-
+  if (backendRes.status === 204) return res.status(204).end();
   const data: unknown = await backendRes.json();
   return res.status(backendRes.status).json(data);
 }

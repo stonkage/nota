@@ -13,11 +13,18 @@ interface ChecklistItem {
   position: number;
 }
 
+interface ShareInfo {
+  user_id: number;
+  username: string;
+  display_name: string | null;
+  can_edit: boolean;
+}
+
 interface Item {
   id: number;
   title: string;
   content: string | null;
-  item_type: "note" | "list";
+  item_type: "note" | "list" | "image";
   color: string;
   pinned: boolean;
   archived: boolean;
@@ -25,6 +32,9 @@ interface Item {
   trashed_at: string | null;
   labels: string[];
   checklist_items: ChecklistItem[];
+  shares: ShareInfo[];
+  is_shared_with_me: boolean;
+  owner_username: string;
   created_at: string;
   updated_at: string;
 }
@@ -119,7 +129,7 @@ function DashboardPage({ user }: { user: SessionUser }) {
 
   // Compose modal
   const [composing, setComposing] = useState(false);
-  const [composeType, setComposeType] = useState<"note" | "list">("note");
+  const [composeType, setComposeType] = useState<"note" | "list" | "image">("note");
   const [newTitle, setNewTitle] = useState("");
   const [newNote, setNewNote] = useState("");
   const [checklistDraft, setChecklistDraft] = useState<{ text: string; checked: boolean }[]>([
@@ -135,6 +145,10 @@ function DashboardPage({ user }: { user: SessionUser }) {
   const [editChecklist, setEditChecklist] = useState<{ text: string; checked: boolean }[]>([]);
   const [editLabels, setEditLabels] = useState<string[]>([]);
   const [editLabelInput, setEditLabelInput] = useState("");
+
+  // Sharing state (for edit modal)
+  const [shareInput, setShareInput] = useState("");
+  const [shareMsg, setShareMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
   const canEdit = user.role === "editor" || user.role === "admin";
 
@@ -317,6 +331,53 @@ function DashboardPage({ user }: { user: SessionUser }) {
     }
   }
 
+  async function shareItem(itemId: number, username: string) {
+    setShareMsg(null);
+    const res = await fetch(`/api/items/${itemId}/shares`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ username: username.trim(), can_edit: true }),
+    });
+    if (res.ok) {
+      const share = (await res.json()) as ShareInfo;
+      setEditingItem((prev) =>
+        prev ? { ...prev, shares: [...(prev.shares ?? []).filter((s) => s.user_id !== share.user_id), share] } : prev
+      );
+      setItems((prev) =>
+        prev.map((i) =>
+          i.id === itemId
+            ? { ...i, shares: [...(i.shares ?? []).filter((s) => s.user_id !== share.user_id), share] }
+            : i
+        )
+      );
+      setShareInput("");
+      setShareMsg({ ok: true, text: `Shared with ${share.display_name ?? share.username}` });
+    } else {
+      const d = (await res.json()) as { detail?: string };
+      setShareMsg({ ok: false, text: d.detail ?? "Failed to share." });
+    }
+  }
+
+  async function unshareItem(itemId: number, userId: number) {
+    const res = await fetch(`/api/items/${itemId}/shares/${userId}`, { method: "DELETE" });
+    if (res.status === 204) {
+      setEditingItem((prev) =>
+        prev ? { ...prev, shares: (prev.shares ?? []).filter((s) => s.user_id !== userId) } : prev
+      );
+      setItems((prev) =>
+        prev.map((i) =>
+          i.id === itemId ? { ...i, shares: (i.shares ?? []).filter((s) => s.user_id !== userId) } : i
+        )
+      );
+    }
+  }
+
+  async function pickImageForCompose(file: File) {
+    const base64 = await resizeImageToBase64(file, 1200);
+    setNewNote(base64);
+    setComposeType("image");
+  }
+
   async function uploadAvatar(file: File) {
     const base64 = await resizeImageToBase64(file, 200);
     const res = await fetch("/api/me/avatar", {
@@ -340,13 +401,16 @@ function DashboardPage({ user }: { user: SessionUser }) {
     setComposeLabelInput("");
   }
 
-  function openCompose(type: "note" | "list") {
-    setComposeType(type);
+  function openCompose() {
+    setComposeType("note");
     setComposing(true);
     setFabOpen(false);
   }
 
   async function createItem() {
+    if (composeType === "note" && !newNote.trim() && !newTitle.trim()) return;
+    if (composeType === "image" && !newNote) return;
+
     const body =
       composeType === "list"
         ? {
@@ -357,12 +421,16 @@ function DashboardPage({ user }: { user: SessionUser }) {
               .filter((ci) => ci.text.trim())
               .map((ci, i) => ({ text: ci.text, checked: ci.checked, position: i })),
           }
-        : { title: newTitle, content: newNote, item_type: "note" as const, labels: composeLabels };
+        : {
+            title: newTitle,
+            content: newNote,
+            item_type: composeType as "note" | "image",
+            labels: composeLabels,
+          };
 
-    if (composeType === "note" && !newNote.trim() && !newTitle.trim()) return;
     if (
       composeType === "list" &&
-      !(body as { checklist_items: unknown[] }).checklist_items.length &&
+      !(body as { checklist_items?: unknown[] }).checklist_items?.length &&
       !newTitle.trim()
     )
       return;
@@ -398,6 +466,8 @@ function DashboardPage({ user }: { user: SessionUser }) {
     setEditChecklist(item.checklist_items.map((ci) => ({ text: ci.text, checked: ci.checked })));
     setEditLabels(item.labels ?? []);
     setEditLabelInput("");
+    setShareInput("");
+    setShareMsg(null);
   }
 
   async function saveEdit() {
@@ -769,32 +839,11 @@ function DashboardPage({ user }: { user: SessionUser }) {
 
         {/* ── FAB ── */}
         {canEdit && !inTrash && !inArchive && (
-          <>
-            {fabOpen && (
-              <div className={styles.fabBackdrop} onClick={() => setFabOpen(false)} />
-            )}
-            <div className={styles.fabGroup}>
-              {fabOpen && (
-                <>
-                  <button className={styles.fabSub} title="New list" onClick={() => openCompose("list")}>
-                    <IconList />
-                    <span className={styles.fabLabel}>List</span>
-                  </button>
-                  <button className={styles.fabSub} title="New note" onClick={() => openCompose("note")}>
-                    <IconNote />
-                    <span className={styles.fabLabel}>Note</span>
-                  </button>
-                </>
-              )}
-              <button
-                className={`${styles.fab} ${fabOpen ? styles.fabRotated : ""}`}
-                title="New item"
-                onClick={() => setFabOpen((o) => !o)}
-              >
-                <IconPlus />
-              </button>
-            </div>
-          </>
+          <div className={styles.fabGroup}>
+            <button className={styles.fab} title="New item" onClick={openCompose}>
+              <IconPlus />
+            </button>
+          </div>
         )}
       </div>
 
@@ -993,85 +1042,58 @@ function DashboardPage({ user }: { user: SessionUser }) {
         <div className={styles.modalOverlay} onClick={resetCompose}>
           <div className={styles.modal} onClick={(e) => e.stopPropagation()}>
             <div className={styles.modalTypeTabs}>
-              <button
-                className={composeType === "note" ? styles.typeTabActive : styles.typeTab}
-                onClick={() => setComposeType("note")}
-              >
-                Note
-              </button>
-              <button
-                className={composeType === "list" ? styles.typeTabActive : styles.typeTab}
-                onClick={() => setComposeType("list")}
-              >
-                List
-              </button>
+              <button className={composeType === "note" ? styles.typeTabActive : styles.typeTab} onClick={() => setComposeType("note")}>Note</button>
+              <button className={composeType === "list" ? styles.typeTabActive : styles.typeTab} onClick={() => setComposeType("list")}>List</button>
+              <button className={composeType === "image" ? styles.typeTabActive : styles.typeTab} onClick={() => setComposeType("image")}>Image</button>
             </div>
             <input
               className={styles.titleInput}
-              placeholder="Title"
+              placeholder="Title (optional)"
               value={newTitle}
               onChange={(e) => setNewTitle(e.target.value)}
-              autoFocus
+              autoFocus={composeType !== "image"}
             />
             {composeType === "note" ? (
-              <textarea
-                className={styles.contentInput}
-                placeholder="Take a note…"
-                value={newNote}
-                onChange={(e) => setNewNote(e.target.value)}
-                rows={4}
-              />
-            ) : (
+              <textarea className={styles.contentInput} placeholder="Take a note…" value={newNote}
+                onChange={(e) => setNewNote(e.target.value)} rows={4} />
+            ) : composeType === "list" ? (
               <div className={styles.checklistCompose}>
                 {checklistDraft.map((ci, i) => (
                   <div key={i} className={styles.checklistRow}>
-                    <input
-                      type="checkbox"
-                      checked={ci.checked}
-                      onChange={(e) =>
-                        setChecklistDraft((d) =>
-                          d.map((x, j) => (j === i ? { ...x, checked: e.target.checked } : x))
-                        )
-                      }
-                    />
-                    <input
-                      className={styles.checklistInput}
-                      placeholder="List item"
-                      value={ci.text}
-                      onChange={(e) =>
-                        setChecklistDraft((d) =>
-                          d.map((x, j) => (j === i ? { ...x, text: e.target.value } : x))
-                        )
-                      }
+                    <input type="checkbox" checked={ci.checked}
+                      onChange={(e) => setChecklistDraft((d) => d.map((x, j) => j === i ? { ...x, checked: e.target.checked } : x))} />
+                    <input className={styles.checklistInput} placeholder="List item" value={ci.text}
+                      onChange={(e) => setChecklistDraft((d) => d.map((x, j) => j === i ? { ...x, text: e.target.value } : x))}
                       onKeyDown={(e) => {
-                        if (e.key === "Enter") {
-                          e.preventDefault();
-                          setChecklistDraft((d) => [...d, { text: "", checked: false }]);
-                        }
-                        if (e.key === "Backspace" && !ci.text && checklistDraft.length > 1) {
-                          e.preventDefault();
-                          setChecklistDraft((d) => d.filter((_, j) => j !== i));
-                        }
+                        if (e.key === "Enter") { e.preventDefault(); setChecklistDraft((d) => [...d, { text: "", checked: false }]); }
+                        if (e.key === "Backspace" && !ci.text && checklistDraft.length > 1) { e.preventDefault(); setChecklistDraft((d) => d.filter((_, j) => j !== i)); }
                       }}
-                      autoFocus={i === checklistDraft.length - 1 && i > 0}
-                    />
+                      autoFocus={i === checklistDraft.length - 1 && i > 0} />
                     {checklistDraft.length > 1 && (
-                      <button
-                        className={styles.checklistRemove}
-                        onClick={() => setChecklistDraft((d) => d.filter((_, j) => j !== i))}
-                      >
-                        ✕
-                      </button>
+                      <button className={styles.checklistRemove} onClick={() => setChecklistDraft((d) => d.filter((_, j) => j !== i))}>✕</button>
                     )}
                   </div>
                 ))}
-                <button
-                  className={styles.btnGhost}
-                  style={{ fontSize: "0.8rem", padding: "0.25rem 0.5rem" }}
-                  onClick={() => setChecklistDraft((d) => [...d, { text: "", checked: false }])}
-                >
-                  + Add item
-                </button>
+                <button className={styles.btnGhost} style={{ fontSize: "0.8rem", padding: "0.25rem 0.5rem" }}
+                  onClick={() => setChecklistDraft((d) => [...d, { text: "", checked: false }])}>+ Add item</button>
+              </div>
+            ) : (
+              <div className={styles.imageUploadArea}>
+                {newNote ? (
+                  <div className={styles.imagePreviewWrap}>
+                    <img src={newNote} alt="Preview" className={styles.imagePreview} />
+                    <button className={styles.imageRemoveBtn} onClick={() => setNewNote("")}>✕</button>
+                  </div>
+                ) : (
+                  <label className={styles.imageDropZone}>
+                    <svg viewBox="0 0 24 24" width="40" height="40" fill="currentColor" style={{ opacity: 0.4 }}>
+                      <path d="M21 19V5c0-1.1-.9-2-2-2H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2zM8.5 13.5l2.5 3.01L14.5 12l4.5 6H5l3.5-4.5z"/>
+                    </svg>
+                    <span>Tap to choose a photo</span>
+                    <input type="file" accept="image/*" style={{ display: "none" }}
+                      onChange={(e) => { const f = e.target.files?.[0]; if (f) void pickImageForCompose(f); }} />
+                  </label>
+                )}
               </div>
             )}
             <div className={styles.labelRow}>
@@ -1196,6 +1218,41 @@ function DashboardPage({ user }: { user: SessionUser }) {
                 )}
               </div>
             </div>
+            {/* Share */}
+            {editingItem && !editingItem.is_shared_with_me && (
+              <div className={styles.shareSection}>
+                <div className={styles.shareSectionTitle}>Shared with</div>
+                {(editingItem.shares ?? []).length > 0 && (
+                  <div className={styles.shareList}>
+                    {editingItem.shares.map((s) => (
+                      <div key={s.user_id} className={styles.shareRow}>
+                        <span className={styles.shareAvatar}>{(s.display_name ?? s.username)[0]?.toUpperCase()}</span>
+                        <span className={styles.shareUsername}>{s.display_name ?? s.username}</span>
+                        <span className={styles.shareRole}>{s.can_edit ? "Can edit" : "View only"}</span>
+                        <button className={styles.iconBtn} title="Remove" onClick={() => void unshareItem(editingItem.id, s.user_id)}>
+                          <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                <div className={styles.shareInputRow}>
+                  <input className={styles.shareInput} placeholder="Username to share with…"
+                    value={shareInput} onChange={(e) => setShareInput(e.target.value)}
+                    onKeyDown={(e) => { if (e.key === "Enter" && shareInput.trim()) { e.preventDefault(); void shareItem(editingItem.id, shareInput); }}} />
+                  <button className={styles.btnAccent} style={{ fontSize: "0.8rem" }}
+                    disabled={!shareInput.trim()} onClick={() => void shareItem(editingItem.id, shareInput)}>
+                    Share
+                  </button>
+                </div>
+                {shareMsg && (
+                  <p className={`${styles.settingsMsg} ${shareMsg.ok ? styles.settingsMsgOk : styles.settingsMsgErr}`}>{shareMsg.text}</p>
+                )}
+              </div>
+            )}
+            {editingItem?.is_shared_with_me && (
+              <p className={styles.sharedBadge}>Shared by {editingItem.owner_username}</p>
+            )}
             <div className={styles.composeActions}>
               <button className={styles.btnGhost} onClick={() => setEditingItem(null)}>Cancel</button>
               <button className={styles.btnAccent} onClick={() => void saveEdit()}>Save</button>
@@ -1361,7 +1418,12 @@ function NoteCard({
       onClick={() => !trashed && canEdit && onEdit(item)}
     >
       {item.title && <h3 className={styles.cardTitle}>{item.title}</h3>}
-      {item.content && <p className={styles.cardContent}>{item.content}</p>}
+      {item.item_type === "image" && item.content && (
+        <img src={item.content} alt={item.title || "image"} className={styles.cardImage} />
+      )}
+      {item.item_type !== "image" && item.content && (
+        <p className={styles.cardContent}>{item.content}</p>
+      )}
       {item.item_type === "list" && item.checklist_items.length > 0 && (
         <ul className={styles.checklist}>
           {item.checklist_items.map((ci, i) => (
@@ -1385,6 +1447,9 @@ function NoteCard({
             </li>
           ))}
         </ul>
+      )}
+      {item.is_shared_with_me && (
+        <div className={styles.sharedBadge}>Shared by {item.owner_username}</div>
       )}
       {item.labels?.length > 0 && (
         <div className={styles.cardLabelRow}>
