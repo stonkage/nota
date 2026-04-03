@@ -79,6 +79,13 @@ function DashboardPage({ user }: { user: SessionUser }) {
   const [showSettings, setShowSettings] = useState(false);
   const [showProfile, setShowProfile] = useState(false);
 
+  // User management (admin)
+  interface ManagedUser { id: number; sub: string; username: string; email: string | null; role: string; display_name: string | null; created_at: string; }
+  const [userList, setUserList] = useState<ManagedUser[]>([]);
+  const [userMgmtMsg, setUserMgmtMsg] = useState<{ id: number; ok: boolean; text: string } | null>(null);
+  const [resetPwUserId, setResetPwUserId] = useState<number | null>(null);
+  const [resetPwValue, setResetPwValue] = useState("");
+
   // Profile state (fetched from /api/me when settings opens)
   const [profile, setProfile] = useState<{
     display_name: string | null;
@@ -174,13 +181,16 @@ function DashboardPage({ user }: { user: SessionUser }) {
   async function openSettings() {
     setShowSettings(true);
     setDrawerOpen(false);
-    setSettingPwMsg(null);
     setSettingAdminMsg(null);
-    setSettingCurPw("");
-    setSettingNewPw("");
+    setUserMgmtMsg(null);
+    setResetPwUserId(null);
+    setResetPwValue("");
     try {
       if (user.role === "admin") {
-        const sr = await fetch("/api/admin/settings");
+        const [sr] = await Promise.all([
+          fetch("/api/admin/settings"),
+          loadUsers(),
+        ]);
         if (sr.ok) {
           const sd = (await sr.json()) as {
             min_password_length: number;
@@ -243,6 +253,56 @@ function DashboardPage({ user }: { user: SessionUser }) {
       setSettingAdminMsg({ ok: true, text: "Settings saved." });
     } else {
       setSettingAdminMsg({ ok: false, text: "Failed to save." });
+    }
+  }
+
+  async function loadUsers() {
+    const res = await fetch("/api/admin/users");
+    if (res.ok) setUserList((await res.json()) as ManagedUser[]);
+  }
+
+  async function changeUserRole(id: number, role: string) {
+    setUserMgmtMsg(null);
+    const res = await fetch(`/api/admin/users/${id}/role`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ role }),
+    });
+    if (res.ok) {
+      const updated = (await res.json()) as ManagedUser;
+      setUserList((prev) => prev.map((u) => (u.id === id ? updated : u)));
+      setUserMgmtMsg({ id, ok: true, text: "Role updated." });
+    } else {
+      setUserMgmtMsg({ id, ok: false, text: "Failed to update role." });
+    }
+  }
+
+  async function resetUserPassword(id: number) {
+    if (!resetPwValue.trim()) return;
+    setUserMgmtMsg(null);
+    const res = await fetch(`/api/admin/users/${id}/reset-password`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ new_password: resetPwValue }),
+    });
+    if (res.status === 204) {
+      setUserMgmtMsg({ id, ok: true, text: "Password reset." });
+      setResetPwUserId(null);
+      setResetPwValue("");
+    } else {
+      const d = (await res.json()) as { detail?: string };
+      setUserMgmtMsg({ id, ok: false, text: d.detail ?? "Failed." });
+    }
+  }
+
+  async function deleteUser(id: number) {
+    setUserMgmtMsg(null);
+    const res = await fetch(`/api/admin/users/${id}`, { method: "DELETE" });
+    if (res.status === 204) {
+      setUserList((prev) => prev.filter((u) => u.id !== id));
+    } else {
+      const d = (await res.json()) as { detail?: string };
+      setUserMgmtMsg({ id, ok: false, text: d.detail ?? "Failed." });
     }
   }
 
@@ -571,6 +631,7 @@ function DashboardPage({ user }: { user: SessionUser }) {
               <IconSettings /> Settings
             </button>
           </nav>
+          <div className={styles.drawerVersion}>v1.0.0</div>
           <div className={styles.drawerFooter}>
             <button className={styles.avatarBtn} onClick={() => void openProfile()} title="Edit profile">
               <span className={styles.avatar} style={{ overflow: "hidden" }}>
@@ -737,57 +798,73 @@ function DashboardPage({ user }: { user: SessionUser }) {
               </button>
             </div>
             <div className={styles.settingsBody}>
-              <div className={styles.settingsSection} style={{ borderBottom: "none" }}>
+
+              {/* Avatar + name */}
+              <div className={styles.settingsSection}>
                 <div className={styles.avatarUploadRow}>
                   <label className={styles.avatarLarge} title="Click to change photo">
                     {profile?.avatar
                       ? <img src={profile.avatar} alt="" />
                       : (profile?.display_name ?? user.username)[0]?.toUpperCase()}
-                    <input
-                      type="file"
-                      accept="image/*"
-                      style={{ display: "none" }}
-                      onChange={(e) => { const f = e.target.files?.[0]; if (f) void uploadAvatar(f); }}
-                    />
+                    <input type="file" accept="image/*" style={{ display: "none" }}
+                      onChange={(e) => { const f = e.target.files?.[0]; if (f) void uploadAvatar(f); }} />
                   </label>
                   <div>
                     <div className={styles.settingsName}>{profile?.display_name ?? user.username}</div>
                     <div className={styles.settingsMeta}>{user.role}</div>
                     <button className={styles.avatarUploadBtn} style={{ marginTop: "0.5rem" }}
-                      onClick={() => { const i = document.querySelector<HTMLInputElement>('input[accept="image/*"]'); i?.click(); }}>
+                      onClick={() => document.querySelector<HTMLInputElement>('input[accept="image/*"]')?.click()}>
                       Change photo
                     </button>
                   </div>
                 </div>
                 <div className={styles.settingsField}>
                   <label className={styles.settingsLabel}>Display name</label>
-                  <input
-                    className={styles.settingsInput}
-                    placeholder={user.username}
-                    value={settingDisplayName}
-                    onChange={(e) => setSettingDisplayName(e.target.value)}
-                  />
+                  <input className={styles.settingsInput} placeholder={user.username}
+                    value={settingDisplayName} onChange={(e) => setSettingDisplayName(e.target.value)} />
                 </div>
                 <div className={styles.settingsField}>
                   <label className={styles.settingsLabel}>Email</label>
-                  <input
-                    className={styles.settingsInput}
-                    type="email"
-                    placeholder="you@example.com"
-                    value={settingEmail}
-                    onChange={(e) => setSettingEmail(e.target.value)}
-                  />
+                  <input className={styles.settingsInput} type="email" placeholder="you@example.com"
+                    value={settingEmail} onChange={(e) => setSettingEmail(e.target.value)} />
                 </div>
                 {settingProfileMsg && (
-                  <p className={`${styles.settingsMsg} ${settingProfileMsg.ok ? styles.settingsMsgOk : styles.settingsMsgErr}`}>
-                    {settingProfileMsg.text}
-                  </p>
+                  <p className={`${styles.settingsMsg} ${settingProfileMsg.ok ? styles.settingsMsgOk : styles.settingsMsgErr}`}>{settingProfileMsg.text}</p>
                 )}
                 <div className={styles.settingsBtnRow}>
                   <button className={styles.btnGhost} onClick={() => setShowProfile(false)}>Cancel</button>
                   <button className={styles.btnAccent} onClick={() => void saveProfile()}>Save</button>
                 </div>
               </div>
+
+              {/* Appearance */}
+              <div className={styles.settingsSection}>
+                <div className={styles.settingsSectionTitle}>Appearance</div>
+                <div className={styles.themeToggle}>
+                  <button className={`${styles.themeBtn} ${theme === "dark" ? styles.themeBtnActive : ""}`} onClick={() => applyTheme("dark")}>🌙 Dark</button>
+                  <button className={`${styles.themeBtn} ${theme === "light" ? styles.themeBtnActive : ""}`} onClick={() => applyTheme("light")}>☀️ Light</button>
+                </div>
+              </div>
+
+              {/* Change password */}
+              <div className={styles.settingsSection}>
+                <div className={styles.settingsSectionTitle}>Change password</div>
+                <div className={styles.settingsField}>
+                  <label className={styles.settingsLabel}>Current password</label>
+                  <input className={styles.settingsInput} type="password" value={settingCurPw} onChange={(e) => setSettingCurPw(e.target.value)} />
+                </div>
+                <div className={styles.settingsField}>
+                  <label className={styles.settingsLabel}>New password</label>
+                  <input className={styles.settingsInput} type="password" value={settingNewPw} onChange={(e) => setSettingNewPw(e.target.value)} />
+                </div>
+                {settingPwMsg && (
+                  <p className={`${styles.settingsMsg} ${settingPwMsg.ok ? styles.settingsMsgOk : styles.settingsMsgErr}`}>{settingPwMsg.text}</p>
+                )}
+                <div className={styles.settingsBtnRow}>
+                  <button className={styles.btnAccent} onClick={() => void savePassword()} disabled={!settingCurPw || !settingNewPw}>Change password</button>
+                </div>
+              </div>
+
             </div>
           </div>
         </div>
@@ -805,108 +882,82 @@ function DashboardPage({ user }: { user: SessionUser }) {
             </div>
             <div className={styles.settingsBody}>
 
-              {/* Appearance */}
-              <div className={styles.settingsSection}>
-                <div className={styles.settingsSectionTitle}>Appearance</div>
-                <div className={styles.themeToggle}>
-                  <button
-                    className={`${styles.themeBtn} ${theme === "dark" ? styles.themeBtnActive : ""}`}
-                    onClick={() => applyTheme("dark")}
-                  >
-                    🌙 Dark
-                  </button>
-                  <button
-                    className={`${styles.themeBtn} ${theme === "light" ? styles.themeBtnActive : ""}`}
-                    onClick={() => applyTheme("light")}
-                  >
-                    ☀️ Light
-                  </button>
-                </div>
-              </div>
-
-              {/* Security */}
-              <div className={styles.settingsSection}>
-                <div className={styles.settingsSectionTitle}>Change password</div>
-                <div className={styles.settingsField}>
-                  <label className={styles.settingsLabel}>Current password</label>
-                  <input
-                    className={styles.settingsInput}
-                    type="password"
-                    value={settingCurPw}
-                    onChange={(e) => setSettingCurPw(e.target.value)}
-                  />
-                </div>
-                <div className={styles.settingsField}>
-                  <label className={styles.settingsLabel}>New password</label>
-                  <input
-                    className={styles.settingsInput}
-                    type="password"
-                    value={settingNewPw}
-                    onChange={(e) => setSettingNewPw(e.target.value)}
-                  />
-                </div>
-                {settingPwMsg && (
-                  <p className={`${styles.settingsMsg} ${settingPwMsg.ok ? styles.settingsMsgOk : styles.settingsMsgErr}`}>
-                    {settingPwMsg.text}
-                  </p>
-                )}
-                <div className={styles.settingsBtnRow}>
-                  <button
-                    className={styles.btnAccent}
-                    onClick={() => void savePassword()}
-                    disabled={!settingCurPw || !settingNewPw}
-                  >
-                    Change password
-                  </button>
-                </div>
-              </div>
-
-              {/* Admin */}
+              {/* User management — admin only */}
               {user.role === "admin" && (
                 <div className={styles.settingsSection}>
-                  <div className={styles.settingsSectionTitle}>Admin</div>
+                  <div className={styles.settingsSectionTitle}>Users</div>
+                  <div className={styles.userList}>
+                    {userList.map((u) => (
+                      <div key={u.id} className={styles.userRow}>
+                        <span className={styles.userAvatar}>{(u.display_name ?? u.username)[0]?.toUpperCase()}</span>
+                        <div className={styles.userInfo}>
+                          <div className={styles.userRowName}>{u.display_name ?? u.username}</div>
+                          <div className={styles.userRowMeta}>{u.email ?? u.sub}</div>
+                        </div>
+                        <select
+                          className={styles.roleSelect}
+                          value={u.role}
+                          onChange={(e) => void changeUserRole(u.id, e.target.value)}
+                        >
+                          <option value="admin">Admin</option>
+                          <option value="editor">Editor</option>
+                          <option value="viewer">Viewer</option>
+                        </select>
+                        {resetPwUserId === u.id ? (
+                          <div className={styles.resetPwRow}>
+                            <input
+                              className={styles.settingsInput}
+                              type="password"
+                              placeholder="New password"
+                              value={resetPwValue}
+                              onChange={(e) => setResetPwValue(e.target.value)}
+                              autoFocus
+                            />
+                            <button className={styles.btnAccent} style={{ whiteSpace: "nowrap" }} onClick={() => void resetUserPassword(u.id)}>Set</button>
+                            <button className={styles.btnGhost} onClick={() => { setResetPwUserId(null); setResetPwValue(""); }}>✕</button>
+                          </div>
+                        ) : (
+                          <button className={styles.btnGhost} style={{ fontSize: "0.75rem" }} onClick={() => { setResetPwUserId(u.id); setResetPwValue(""); }}>Reset pw</button>
+                        )}
+                        {u.sub !== user.sub && (
+                          <button className={`${styles.iconBtn} ${styles.iconBtnDanger}`} title="Delete user"
+                            onClick={() => void deleteUser(u.id)}>
+                            <IconTrash />
+                          </button>
+                        )}
+                        {userMgmtMsg?.id === u.id && (
+                          <span className={`${styles.settingsMsg} ${userMgmtMsg.ok ? styles.settingsMsgOk : styles.settingsMsgErr}`}>{userMgmtMsg.text}</span>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* App policy — admin only */}
+              {user.role === "admin" && (
+                <div className={styles.settingsSection}>
+                  <div className={styles.settingsSectionTitle}>Policy</div>
                   <div className={styles.settingsField}>
                     <label className={styles.settingsLabel}>Minimum password length (0 = no minimum)</label>
-                    <input
-                      className={styles.settingsInput}
-                      type="number"
-                      min={0}
-                      max={128}
-                      value={settingMinPwLen}
-                      onChange={(e) => setSettingMinPwLen(Math.max(0, Math.min(128, parseInt(e.target.value) || 0)))}
-                    />
-                    <span className={styles.settingsHint}>
-                      {settingMinPwLen === 0 ? "No minimum" : `At least ${settingMinPwLen} characters`}
-                    </span>
+                    <input className={styles.settingsInput} type="number" min={0} max={128} value={settingMinPwLen}
+                      onChange={(e) => setSettingMinPwLen(Math.max(0, Math.min(128, parseInt(e.target.value) || 0)))} />
+                    <span className={styles.settingsHint}>{settingMinPwLen === 0 ? "No minimum" : `At least ${settingMinPwLen} characters`}</span>
                   </div>
                   <div className={styles.settingsField}>
                     <label className={styles.settingsCheckRow}>
-                      <input
-                        type="checkbox"
-                        checked={settingAutoArchive}
-                        onChange={(e) => setSettingAutoArchive(e.target.checked)}
-                      />
+                      <input type="checkbox" checked={settingAutoArchive} onChange={(e) => setSettingAutoArchive(e.target.checked)} />
                       <span>Auto-archive completed lists</span>
                     </label>
                   </div>
                   <div className={styles.settingsField}>
                     <label className={styles.settingsLabel}>Keep trash for days (0 = forever)</label>
-                    <input
-                      className={styles.settingsInput}
-                      type="number"
-                      min={0}
-                      max={3650}
-                      value={settingTrashDays}
-                      onChange={(e) => setSettingTrashDays(Math.max(0, Math.min(3650, parseInt(e.target.value) || 0)))}
-                    />
-                    <span className={styles.settingsHint}>
-                      {settingTrashDays === 0 ? "Keep forever" : `Delete after ${settingTrashDays} day${settingTrashDays !== 1 ? "s" : ""}`}
-                    </span>
+                    <input className={styles.settingsInput} type="number" min={0} max={3650} value={settingTrashDays}
+                      onChange={(e) => setSettingTrashDays(Math.max(0, Math.min(3650, parseInt(e.target.value) || 0)))} />
+                    <span className={styles.settingsHint}>{settingTrashDays === 0 ? "Keep forever" : `Delete after ${settingTrashDays} day${settingTrashDays !== 1 ? "s" : ""}`}</span>
                   </div>
                   {settingAdminMsg && (
-                    <p className={`${styles.settingsMsg} ${settingAdminMsg.ok ? styles.settingsMsgOk : styles.settingsMsgErr}`}>
-                      {settingAdminMsg.text}
-                    </p>
+                    <p className={`${styles.settingsMsg} ${settingAdminMsg.ok ? styles.settingsMsgOk : styles.settingsMsgErr}`}>{settingAdminMsg.text}</p>
                   )}
                   <div className={styles.settingsBtnRow}>
                     <button className={styles.btnAccent} onClick={() => void saveAdminSettings()}>Save</button>
@@ -917,9 +968,7 @@ function DashboardPage({ user }: { user: SessionUser }) {
               {/* Sign out */}
               <div className={styles.settingsSection}>
                 <div className={styles.settingsSectionTitle}>Account</div>
-                <p className={styles.settingsHint} style={{ marginBottom: "0.75rem" }}>
-                  Signed in as <strong>{user.username}</strong>
-                </p>
+                <p className={styles.settingsHint} style={{ marginBottom: "0.75rem" }}>Signed in as <strong>{user.username}</strong></p>
                 <a href="/auth/logout" className={styles.btnDanger}>Sign out</a>
               </div>
 
