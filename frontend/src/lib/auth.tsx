@@ -14,8 +14,12 @@ import type { ComponentType } from "react";
 // Environment (server-side)
 // ─────────────────────────────────────────────────────────────
 // Fail fast on the server if SESSION_SECRET is not configured.
-// Client-side code never has access to this env var (no NEXT_PUBLIC_ prefix).
-if (typeof window === "undefined" && !process.env.SESSION_SECRET) {
+// Skip during the Next.js build phase (env vars aren't injected then).
+if (
+  typeof window === "undefined" &&
+  process.env.NEXT_PHASE !== "phase-production-build" &&
+  !process.env.SESSION_SECRET
+) {
   throw new Error("SESSION_SECRET environment variable is required but not set");
 }
 export const SESSION_SECRET = process.env.SESSION_SECRET ?? "";
