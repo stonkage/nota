@@ -50,6 +50,7 @@ function DashboardPage({ user }: { user: SessionUser }) {
   const [activeFilter, setActiveFilter] = useState<"all" | "notes" | "lists" | string>("all");
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [fabOpen, setFabOpen] = useState(false);
+  const [showSettings, setShowSettings] = useState(false);
 
   // Compose modal
   const [composing, setComposing] = useState(false);
@@ -191,6 +192,31 @@ function DashboardPage({ user }: { user: SessionUser }) {
   }
 
   async function deleteItem(id: number) {
+    // Soft delete — move to trash
+    const res = await fetch(`/api/items/${id}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ archived: true }),
+    });
+    if (res.ok) {
+      const updated = (await res.json()) as Item;
+      setItems((prev) => prev.map((i) => (i.id === updated.id ? updated : i)));
+    }
+  }
+
+  async function restoreItem(id: number) {
+    const res = await fetch(`/api/items/${id}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ archived: false }),
+    });
+    if (res.ok) {
+      const updated = (await res.json()) as Item;
+      setItems((prev) => prev.map((i) => (i.id === updated.id ? updated : i)));
+    }
+  }
+
+  async function permanentlyDelete(id: number) {
     const res = await fetch(`/api/items/${id}`, { method: "DELETE" });
     if (res.status === 204) setItems((prev) => prev.filter((i) => i.id !== id));
   }
@@ -216,7 +242,9 @@ function DashboardPage({ user }: { user: SessionUser }) {
     }
   }
 
-  const allLabels = Array.from(new Set(items.flatMap((i) => i.labels ?? [])));
+  const allLabels = Array.from(new Set(items.filter((i) => !i.archived).flatMap((i) => i.labels ?? [])));
+
+  const trashed = items.filter((i) => i.archived);
 
   const filtered = items.filter((i) => {
     if (i.archived) return false;
@@ -238,6 +266,8 @@ function DashboardPage({ user }: { user: SessionUser }) {
 
   const pinned = filtered.filter((i) => i.pinned);
   const others = filtered.filter((i) => !i.pinned);
+
+  const inTrash = activeFilter === "trash";
 
   function handleFilterClick(f: string) {
     setActiveFilter(f);
@@ -320,6 +350,19 @@ function DashboardPage({ user }: { user: SessionUser }) {
                 ))}
               </>
             )}
+            <div className={styles.navDivider}>More</div>
+            <button
+              className={`${styles.navBtn} ${activeFilter === "trash" ? styles.navActive : ""}`}
+              onClick={() => handleFilterClick("trash")}
+            >
+              <IconTrash /> Trash
+            </button>
+            <button
+              className={styles.navBtn}
+              onClick={() => { setShowSettings(true); setDrawerOpen(false); }}
+            >
+              <IconSettings /> Settings
+            </button>
           </nav>
           <div className={styles.drawerFooter}>
             <span className={styles.avatar}>{user.username[0]?.toUpperCase()}</span>
@@ -338,6 +381,32 @@ function DashboardPage({ user }: { user: SessionUser }) {
           {/* Cards */}
           {loading ? (
             <p className={styles.empty}>Loading…</p>
+          ) : inTrash ? (
+            <>
+              {trashed.length > 0 ? (
+                <>
+                  <p className={styles.trashHint}>Items in trash are deleted permanently when you choose.</p>
+                  <div className={styles.grid}>
+                    {trashed.map((item) => (
+                      <NoteCard
+                        key={item.id}
+                        item={item}
+                        canEdit={canEdit}
+                        trashed
+                        onPin={togglePin}
+                        onDelete={permanentlyDelete}
+                        onRestore={restoreItem}
+                        onEdit={openEdit}
+                        onLabelClick={setActiveFilter}
+                        onToggleCheck={toggleChecklistItem}
+                      />
+                    ))}
+                  </div>
+                </>
+              ) : (
+                <div className={styles.empty}>Trash is empty.</div>
+              )}
+            </>
           ) : (
             <>
               {pinned.length > 0 && (
@@ -389,7 +458,7 @@ function DashboardPage({ user }: { user: SessionUser }) {
         </main>
 
         {/* ── FAB ── */}
-        {canEdit && (
+        {canEdit && !inTrash && (
           <>
             {fabOpen && (
               <div className={styles.fabBackdrop} onClick={() => setFabOpen(false)} />
@@ -418,6 +487,27 @@ function DashboardPage({ user }: { user: SessionUser }) {
           </>
         )}
       </div>
+
+      {/* ── Settings modal ── */}
+      {showSettings && (
+        <div className={styles.modalOverlay} onClick={() => setShowSettings(false)}>
+          <div className={styles.modal} onClick={(e) => e.stopPropagation()}>
+            <h2 className={styles.modalTitle}>Settings</h2>
+            <div className={styles.settingsUser}>
+              <span className={styles.settingsAvatar}>{user.username[0]?.toUpperCase()}</span>
+              <div>
+                <div className={styles.settingsName}>{user.username}</div>
+                {user.email && <div className={styles.settingsMeta}>{user.email}</div>}
+                <div className={styles.settingsMeta}>Role: {user.role}</div>
+              </div>
+            </div>
+            <div className={styles.composeActions}>
+              <button className={styles.btnGhost} onClick={() => setShowSettings(false)}>Close</button>
+              <a href="/auth/logout" className={styles.btnDanger}>Sign out</a>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* ── Compose modal ── */}
       {composing && (
@@ -732,21 +822,41 @@ function IconLogout() {
   );
 }
 
+function IconSettings() {
+  return (
+    <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" style={{ flexShrink: 0 }}>
+      <path d="M19.14 12.94c.04-.3.06-.61.06-.94s-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.49.49 0 0 0-.59-.22l-2.39.96a6.97 6.97 0 0 0-1.62-.94l-.36-2.54a.484.484 0 0 0-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z" />
+    </svg>
+  );
+}
+
+function IconRestore() {
+  return (
+    <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor">
+      <path d="M13 3a9 9 0 1 0 9 9h-2a7 7 0 1 1-7-7v4l5-5-5-5v4z" />
+    </svg>
+  );
+}
+
 // ── Note Card ─────────────────────────────────────────────────────────────
 
 function NoteCard({
   item,
   canEdit,
+  trashed = false,
   onPin,
   onDelete,
+  onRestore,
   onEdit,
   onLabelClick,
   onToggleCheck,
 }: {
   item: Item;
   canEdit: boolean;
+  trashed?: boolean;
   onPin: (item: Item) => void;
   onDelete: (id: number) => void;
+  onRestore?: (id: number) => void;
   onEdit: (item: Item) => void;
   onLabelClick: (label: string) => void;
   onToggleCheck: (item: Item, index: number) => void;
@@ -754,7 +864,11 @@ function NoteCard({
   const bg = CARD_COLORS[item.color] ?? CARD_COLORS.default;
 
   return (
-    <article className={styles.card} style={{ background: bg }} onClick={() => canEdit && onEdit(item)}>
+    <article
+      className={styles.card}
+      style={{ background: bg, opacity: trashed ? 0.75 : 1 }}
+      onClick={() => !trashed && canEdit && onEdit(item)}
+    >
       {item.title && <h3 className={styles.cardTitle}>{item.title}</h3>}
       {item.content && <p className={styles.cardContent}>{item.content}</p>}
       {item.item_type === "list" && item.checklist_items.length > 0 && (
@@ -796,27 +910,48 @@ function NoteCard({
       )}
       {canEdit && (
         <div className={styles.cardActions}>
-          <button
-            className={styles.iconBtn}
-            title="Edit"
-            onClick={(e) => { e.stopPropagation(); onEdit(item); }}
-          >
-            <IconEdit />
-          </button>
-          <button
-            className={`${styles.iconBtn} ${item.pinned ? styles.iconBtnActive : ""}`}
-            title={item.pinned ? "Unpin" : "Pin"}
-            onClick={(e) => { e.stopPropagation(); onPin(item); }}
-          >
-            <IconPin active={item.pinned} />
-          </button>
-          <button
-            className={styles.iconBtn}
-            title="Delete"
-            onClick={(e) => { e.stopPropagation(); onDelete(item.id); }}
-          >
-            <IconTrash />
-          </button>
+          {trashed ? (
+            <>
+              <button
+                className={styles.iconBtn}
+                title="Restore"
+                onClick={(e) => { e.stopPropagation(); onRestore?.(item.id); }}
+              >
+                <IconRestore />
+              </button>
+              <button
+                className={`${styles.iconBtn} ${styles.iconBtnDanger}`}
+                title="Delete permanently"
+                onClick={(e) => { e.stopPropagation(); onDelete(item.id); }}
+              >
+                <IconTrash />
+              </button>
+            </>
+          ) : (
+            <>
+              <button
+                className={styles.iconBtn}
+                title="Edit"
+                onClick={(e) => { e.stopPropagation(); onEdit(item); }}
+              >
+                <IconEdit />
+              </button>
+              <button
+                className={`${styles.iconBtn} ${item.pinned ? styles.iconBtnActive : ""}`}
+                title={item.pinned ? "Unpin" : "Pin"}
+                onClick={(e) => { e.stopPropagation(); onPin(item); }}
+              >
+                <IconPin active={item.pinned} />
+              </button>
+              <button
+                className={styles.iconBtn}
+                title="Move to trash"
+                onClick={(e) => { e.stopPropagation(); onDelete(item.id); }}
+              >
+                <IconTrash />
+              </button>
+            </>
+          )}
         </div>
       )}
     </article>
