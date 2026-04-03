@@ -24,7 +24,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       headers: { Authorization: `Bearer ${session.token}` },
     });
     const data: unknown = await backendRes.json();
-    res.setHeader("Content-Disposition", `attachment; filename="keepclone-backup-${new Date().toISOString().slice(0, 10)}.json"`);
+    res.setHeader("Content-Disposition", `attachment; filename="nota-backup-${new Date().toISOString().slice(0, 10)}.json"`);
     return res.status(backendRes.status).json(data);
   }
 
