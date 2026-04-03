@@ -2,6 +2,8 @@
 routes/admin.py — Admin-only endpoints: stats and app settings.
 """
 
+from datetime import datetime
+
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, field_validator
 from sqlalchemy import func, select
@@ -38,7 +40,7 @@ class UserListItem(BaseModel):
     email: str | None
     role: str
     display_name: str | None
-    created_at: str
+    created_at: datetime
 
     class Config:
         from_attributes = True

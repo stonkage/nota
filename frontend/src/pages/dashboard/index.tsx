@@ -43,6 +43,18 @@ const CARD_COLORS: Record<string, string> = {
   grey: "#3c3f41",
 };
 
+// ── Types ─────────────────────────────────────────────────────────────────
+
+interface ManagedUser {
+  id: number;
+  sub: string;
+  username: string;
+  email: string | null;
+  role: string;
+  display_name: string | null;
+  created_at: string;
+}
+
 // ── Helpers ───────────────────────────────────────────────────────────────
 
 function resizeImageToBase64(file: File, size: number): Promise<string> {
@@ -80,7 +92,6 @@ function DashboardPage({ user }: { user: SessionUser }) {
   const [showProfile, setShowProfile] = useState(false);
 
   // User management (admin)
-  interface ManagedUser { id: number; sub: string; username: string; email: string | null; role: string; display_name: string | null; created_at: string; }
   const [userList, setUserList] = useState<ManagedUser[]>([]);
   const [userMgmtMsg, setUserMgmtMsg] = useState<{ id: number; ok: boolean; text: string } | null>(null);
   const [resetPwUserId, setResetPwUserId] = useState<number | null>(null);
