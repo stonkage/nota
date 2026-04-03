@@ -3,14 +3,12 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from slowapi import Limiter, _rate_limit_exceeded_handler
+from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
-from slowapi.util import get_remote_address
 
 from database import engine, Base
+from limiter import limiter
 from routes import auth, health, me, items, admin
-
-limiter = Limiter(key_func=get_remote_address)
 
 _dev = os.environ.get("ENVIRONMENT") == "development"
 

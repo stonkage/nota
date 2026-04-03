@@ -17,7 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app_settings import get_all_settings, get_setting_raw  # noqa: F401
 from auth import JWT_EXPIRY_HOURS, Role, create_access_token, CurrentUser, get_current_user
 from database import get_db
-from main import limiter
+from limiter import limiter
 from models import User
 
 router = APIRouter(prefix="/auth", tags=["auth"])
