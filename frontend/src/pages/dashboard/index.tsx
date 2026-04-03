@@ -21,6 +21,7 @@ interface Item {
   color: string;
   pinned: boolean;
   archived: boolean;
+  labels: string[];
   checklist_items: ChecklistItem[];
   created_at: string;
   updated_at: string;
@@ -51,10 +52,15 @@ function DashboardPage({ user }: { user: SessionUser }) {
   const [composeType, setComposeType] = useState<"note" | "list">("note");
   const [checklistDraft, setChecklistDraft] = useState<{ text: string; checked: boolean }[]>([{ text: "", checked: false }]);
   const [search, setSearch] = useState("");
+  const [activeFilter, setActiveFilter] = useState<"all" | "notes" | "lists" | string>("all");
   const [editingItem, setEditingItem] = useState<Item | null>(null);
   const [editTitle, setEditTitle] = useState("");
   const [editNote, setEditNote] = useState("");
   const [editChecklist, setEditChecklist] = useState<{ text: string; checked: boolean }[]>([]);
+  const [editLabels, setEditLabels] = useState<string[]>([]);
+  const [editLabelInput, setEditLabelInput] = useState("");
+  const [composeLabelInput, setComposeLabelInput] = useState("");
+  const [composeLabels, setComposeLabels] = useState<string[]>([]);
 
   const canEdit = user.role === "editor" || user.role === "admin";
 
@@ -80,6 +86,8 @@ function DashboardPage({ user }: { user: SessionUser }) {
     setNewTitle("");
     setComposeType("note");
     setChecklistDraft([{ text: "", checked: false }]);
+    setComposeLabels([]);
+    setComposeLabelInput("");
   }
 
   async function createItem() {
@@ -93,6 +101,7 @@ function DashboardPage({ user }: { user: SessionUser }) {
               .map((ci, i) => ({ text: ci.text, checked: ci.checked, position: i })),
           }
         : { title: newTitle, content: newNote, item_type: "note" as const };
+    (body as Record<string, unknown>).labels = composeLabels;
 
     if (composeType === "note" && !newNote.trim() && !newTitle.trim()) return;
     if (composeType === "list" && !(body as { checklist_items: unknown[] }).checklist_items.length && !newTitle.trim()) return;
@@ -114,6 +123,8 @@ function DashboardPage({ user }: { user: SessionUser }) {
     setEditTitle(item.title);
     setEditNote(item.content ?? "");
     setEditChecklist(item.checklist_items.map((ci) => ({ text: ci.text, checked: ci.checked })));
+    setEditLabels(item.labels ?? []);
+    setEditLabelInput("");
   }
 
   async function saveEdit() {
@@ -127,6 +138,7 @@ function DashboardPage({ user }: { user: SessionUser }) {
               .map((ci, i) => ({ text: ci.text, checked: ci.checked, position: i })),
           }
         : { title: editTitle, content: editNote };
+    (body as Record<string, unknown>).labels = editLabels;
 
     const res = await fetch(`/api/items/${editingItem.id}`, {
       method: "PUT",
@@ -159,12 +171,21 @@ function DashboardPage({ user }: { user: SessionUser }) {
     }
   }
 
-  const filtered = items.filter((i) =>
-    !i.archived &&
-    (search === "" ||
-      i.title.toLowerCase().includes(search.toLowerCase()) ||
-      (i.content ?? "").toLowerCase().includes(search.toLowerCase())),
-  );
+  const allLabels = Array.from(new Set(items.flatMap((i) => i.labels ?? [])));
+
+  const filtered = items.filter((i) => {
+    if (i.archived) return false;
+    if (activeFilter === "notes" && i.item_type !== "note") return false;
+    if (activeFilter === "lists" && i.item_type !== "list") return false;
+    if (activeFilter !== "all" && activeFilter !== "notes" && activeFilter !== "lists") {
+      if (!(i.labels ?? []).includes(activeFilter)) return false;
+    }
+    if (search) {
+      const q = search.toLowerCase();
+      return i.title.toLowerCase().includes(q) || (i.content ?? "").toLowerCase().includes(q);
+    }
+    return true;
+  });
   const pinned = filtered.filter((i) => i.pinned);
   const others = filtered.filter((i) => !i.pinned);
 
@@ -184,7 +205,19 @@ function DashboardPage({ user }: { user: SessionUser }) {
             <span>KeepClone</span>
           </div>
           <nav>
-            <a href="/dashboard" className={styles.navActive}>Notes</a>
+            <button className={`${styles.navBtn} ${activeFilter === "all" ? styles.navActive : ""}`} onClick={() => setActiveFilter("all")}>All notes</button>
+            <button className={`${styles.navBtn} ${activeFilter === "notes" ? styles.navActive : ""}`} onClick={() => setActiveFilter("notes")}>Notes</button>
+            <button className={`${styles.navBtn} ${activeFilter === "lists" ? styles.navActive : ""}`} onClick={() => setActiveFilter("lists")}>Lists</button>
+            {allLabels.length > 0 && (
+              <>
+                <div className={styles.navDivider}>Labels</div>
+                {allLabels.map((l) => (
+                  <button key={l} className={`${styles.navBtn} ${activeFilter === l ? styles.navActive : ""}`} onClick={() => setActiveFilter(l)}>
+                    <IconLabel /> {l}
+                  </button>
+                ))}
+              </>
+            )}
           </nav>
           <div className={styles.sidebarUser}>
             <span className={styles.avatar}>{user.username[0]?.toUpperCase()}</span>
@@ -274,6 +307,25 @@ function DashboardPage({ user }: { user: SessionUser }) {
                       </button>
                     </div>
                   )}
+                  <div className={styles.labelRow}>
+                    {composeLabels.map((l) => (
+                      <span key={l} className={styles.labelChip}>{l}<button onClick={() => setComposeLabels((p) => p.filter((x) => x !== l))}>✕</button></span>
+                    ))}
+                    <input
+                      className={styles.labelInput}
+                      placeholder="Add label…"
+                      value={composeLabelInput}
+                      onChange={(e) => setComposeLabelInput(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" && composeLabelInput.trim()) {
+                          e.preventDefault();
+                          const v = composeLabelInput.trim().toLowerCase();
+                          if (!composeLabels.includes(v)) setComposeLabels((p) => [...p, v]);
+                          setComposeLabelInput("");
+                        }
+                      }}
+                    />
+                  </div>
                   <div className={styles.composeActions}>
                     <button className={styles.btnGhost} onClick={resetCompose}>Close</button>
                     <button className={styles.btnAccent} onClick={() => void createItem()}>Save</button>
@@ -393,6 +445,25 @@ function DashboardPage({ user }: { user: SessionUser }) {
                 </button>
               </div>
             )}
+            <div className={styles.labelRow}>
+              {editLabels.map((l) => (
+                <span key={l} className={styles.labelChip}>{l}<button onClick={() => setEditLabels((p) => p.filter((x) => x !== l))}>✕</button></span>
+              ))}
+              <input
+                className={styles.labelInput}
+                placeholder="Add label…"
+                value={editLabelInput}
+                onChange={(e) => setEditLabelInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && editLabelInput.trim()) {
+                    e.preventDefault();
+                    const v = editLabelInput.trim().toLowerCase();
+                    if (!editLabels.includes(v)) setEditLabels((p) => [...p, v]);
+                    setEditLabelInput("");
+                  }
+                }}
+              />
+            </div>
             <div className={styles.composeActions}>
               <button className={styles.btnGhost} onClick={() => setEditingItem(null)}>Cancel</button>
               <button className={styles.btnAccent} onClick={() => void saveEdit()}>Save</button>
@@ -422,6 +493,14 @@ function IconTrash() {
   return (
     <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor">
       <path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zm2.46-7.12 1.41-1.41L12 12.59l2.12-2.12 1.41 1.41L13.41 14l2.12 2.12-1.41 1.41L12 15.41l-2.12 2.12-1.41-1.41L10.59 14l-2.13-2.12zM15.5 4l-1-1h-5l-1 1H5v2h14V4z" />
+    </svg>
+  );
+}
+
+function IconLabel() {
+  return (
+    <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" style={{ flexShrink: 0 }}>
+      <path d="M17.63 5.84C17.27 5.33 16.67 5 16 5L5 5.01C3.9 5.01 3 5.9 3 7v10c0 1.1.9 1.99 2 1.99L16 19c.67 0 1.27-.33 1.63-.84L22 12l-4.37-6.16z"/>
     </svg>
   );
 }
@@ -471,6 +550,11 @@ function NoteCard({
             </li>
           ))}
         </ul>
+      )}
+      {item.labels?.length > 0 && (
+        <div className={styles.cardLabelRow}>
+          {item.labels.map((l) => <span key={l} className={styles.labelChip}>{l}</span>)}
+        </div>
       )}
       {canEdit && (
         <div className={styles.cardActions}>

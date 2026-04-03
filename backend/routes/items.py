@@ -43,6 +43,7 @@ class ItemBase(BaseModel):
     color: str = "default"
     pinned: bool = False
     archived: bool = False
+    labels: list[str] = []
     checklist_items: list[ChecklistItemSchema] = []
 
 
@@ -60,6 +61,7 @@ class ItemUpdate(BaseModel):
     color: str | None = None
     pinned: bool | None = None
     archived: bool | None = None
+    labels: list[str] | None = None
     checklist_items: list[ChecklistItemSchema] | None = None
 
 
