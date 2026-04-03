@@ -21,6 +21,8 @@ interface Item {
   color: string;
   pinned: boolean;
   archived: boolean;
+  trashed: boolean;
+  trashed_at: string | null;
   labels: string[];
   checklist_items: ChecklistItem[];
   created_at: string;
@@ -91,6 +93,8 @@ function DashboardPage({ user }: { user: SessionUser }) {
   const [settingNewPw, setSettingNewPw] = useState("");
   const [settingPwMsg, setSettingPwMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [settingMinPwLen, setSettingMinPwLen] = useState(8);
+  const [settingAutoArchive, setSettingAutoArchive] = useState(false);
+  const [settingTrashDays, setSettingTrashDays] = useState(30);
   const [settingAdminMsg, setSettingAdminMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [theme, setTheme] = useState<"dark" | "light">("dark");
 
@@ -126,6 +130,16 @@ function DashboardPage({ user }: { user: SessionUser }) {
 
   useEffect(() => { void fetchItems(); }, [fetchItems]);
 
+  // Fetch profile on mount (for avatar/display name in drawer)
+  useEffect(() => {
+    fetch("/api/me").then(async (r) => {
+      if (r.ok) {
+        const data = (await r.json()) as { display_name: string | null; avatar: string | null; email: string | null };
+        setProfile(data);
+      }
+    }).catch(() => { /* ignore */ });
+  }, []);
+
   // Apply saved theme on mount
   useEffect(() => {
     const saved = (typeof localStorage !== "undefined" && localStorage.getItem("theme")) as "light" | "dark" | null;
@@ -160,8 +174,14 @@ function DashboardPage({ user }: { user: SessionUser }) {
       if (user.role === "admin") {
         const sr = await fetch("/api/admin/settings");
         if (sr.ok) {
-          const sd = (await sr.json()) as { min_password_length: number };
+          const sd = (await sr.json()) as {
+            min_password_length: number;
+            auto_archive_completed_lists: boolean;
+            trash_retention_days: number;
+          };
           setSettingMinPwLen(sd.min_password_length);
+          setSettingAutoArchive(sd.auto_archive_completed_lists);
+          setSettingTrashDays(sd.trash_retention_days);
         }
       }
     } catch { /* ignore */ }
@@ -205,7 +225,11 @@ function DashboardPage({ user }: { user: SessionUser }) {
     const res = await fetch("/api/admin/settings", {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ min_password_length: settingMinPwLen }),
+      body: JSON.stringify({
+        min_password_length: settingMinPwLen,
+        auto_archive_completed_lists: settingAutoArchive,
+        trash_retention_days: settingTrashDays,
+      }),
     });
     if (res.ok) {
       setSettingAdminMsg({ ok: true, text: "Settings saved." });
@@ -335,7 +359,32 @@ function DashboardPage({ user }: { user: SessionUser }) {
   }
 
   async function deleteItem(id: number) {
-    // Soft delete — move to trash
+    // Move to trash
+    const res = await fetch(`/api/items/${id}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ trashed: true }),
+    });
+    if (res.ok) {
+      const updated = (await res.json()) as Item;
+      setItems((prev) => prev.map((i) => (i.id === updated.id ? updated : i)));
+    }
+  }
+
+  async function restoreItem(id: number) {
+    // Restore from trash
+    const res = await fetch(`/api/items/${id}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ trashed: false }),
+    });
+    if (res.ok) {
+      const updated = (await res.json()) as Item;
+      setItems((prev) => prev.map((i) => (i.id === updated.id ? updated : i)));
+    }
+  }
+
+  async function archiveItem(id: number) {
     const res = await fetch(`/api/items/${id}`, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
@@ -347,7 +396,7 @@ function DashboardPage({ user }: { user: SessionUser }) {
     }
   }
 
-  async function restoreItem(id: number) {
+  async function unarchiveItem(id: number) {
     const res = await fetch(`/api/items/${id}`, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
@@ -385,12 +434,12 @@ function DashboardPage({ user }: { user: SessionUser }) {
     }
   }
 
-  const allLabels = Array.from(new Set(items.filter((i) => !i.archived).flatMap((i) => i.labels ?? [])));
+  const activeItems = items.filter((i) => !i.archived && !i.trashed);
+  const allLabels = Array.from(new Set(activeItems.flatMap((i) => i.labels ?? [])));
+  const trashed = items.filter((i) => i.trashed);
+  const archived = items.filter((i) => i.archived && !i.trashed);
 
-  const trashed = items.filter((i) => i.archived);
-
-  const filtered = items.filter((i) => {
-    if (i.archived) return false;
+  const filtered = activeItems.filter((i) => {
     if (activeFilter === "notes" && i.item_type !== "note") return false;
     if (activeFilter === "lists" && i.item_type !== "list") return false;
     if (
@@ -411,6 +460,7 @@ function DashboardPage({ user }: { user: SessionUser }) {
   const others = filtered.filter((i) => !i.pinned);
 
   const inTrash = activeFilter === "trash";
+  const inArchive = activeFilter === "archive";
 
   function handleFilterClick(f: string) {
     setActiveFilter(f);
@@ -495,6 +545,12 @@ function DashboardPage({ user }: { user: SessionUser }) {
             )}
             <div className={styles.navDivider}>More</div>
             <button
+              className={`${styles.navBtn} ${activeFilter === "archive" ? styles.navActive : ""}`}
+              onClick={() => handleFilterClick("archive")}
+            >
+              <IconArchive /> Archive
+            </button>
+            <button
               className={`${styles.navBtn} ${activeFilter === "trash" ? styles.navActive : ""}`}
               onClick={() => handleFilterClick("trash")}
             >
@@ -554,6 +610,29 @@ function DashboardPage({ user }: { user: SessionUser }) {
                 <div className={styles.empty}>Trash is empty.</div>
               )}
             </>
+          ) : inArchive ? (
+            <>
+              {archived.length > 0 ? (
+                <div className={styles.grid}>
+                  {archived.map((item) => (
+                    <NoteCard
+                      key={item.id}
+                      item={item}
+                      canEdit={canEdit}
+                      archived
+                      onPin={togglePin}
+                      onDelete={deleteItem}
+                      onRestore={unarchiveItem}
+                      onEdit={openEdit}
+                      onLabelClick={setActiveFilter}
+                      onToggleCheck={toggleChecklistItem}
+                    />
+                  ))}
+                </div>
+              ) : (
+                <div className={styles.empty}>No archived notes.</div>
+              )}
+            </>
           ) : (
             <>
               {pinned.length > 0 && (
@@ -567,6 +646,7 @@ function DashboardPage({ user }: { user: SessionUser }) {
                         canEdit={canEdit}
                         onPin={togglePin}
                         onDelete={deleteItem}
+                        onArchive={archiveItem}
                         onEdit={openEdit}
                         onLabelClick={setActiveFilter}
                         onToggleCheck={toggleChecklistItem}
@@ -586,6 +666,7 @@ function DashboardPage({ user }: { user: SessionUser }) {
                         canEdit={canEdit}
                         onPin={togglePin}
                         onDelete={deleteItem}
+                        onArchive={archiveItem}
                         onEdit={openEdit}
                         onLabelClick={setActiveFilter}
                         onToggleCheck={toggleChecklistItem}
@@ -605,7 +686,7 @@ function DashboardPage({ user }: { user: SessionUser }) {
         </main>
 
         {/* ── FAB ── */}
-        {canEdit && !inTrash && (
+        {canEdit && !inTrash && !inArchive && (
           <>
             {fabOpen && (
               <div className={styles.fabBackdrop} onClick={() => setFabOpen(false)} />
@@ -759,7 +840,8 @@ function DashboardPage({ user }: { user: SessionUser }) {
               {/* Admin settings */}
               {user.role === "admin" && (
                 <div className={styles.settingsSection}>
-                  <div className={styles.settingsSectionTitle}>Admin — Password policy</div>
+                  <div className={styles.settingsSectionTitle}>Admin</div>
+
                   <div className={styles.settingsField}>
                     <label className={styles.settingsLabel}>Minimum password length (0 = no minimum)</label>
                     <input
@@ -774,13 +856,41 @@ function DashboardPage({ user }: { user: SessionUser }) {
                       {settingMinPwLen === 0 ? "No minimum — any length accepted" : `Passwords must be at least ${settingMinPwLen} characters`}
                     </span>
                   </div>
+
+                  <div className={styles.settingsField}>
+                    <label className={styles.settingsCheckRow}>
+                      <input
+                        type="checkbox"
+                        checked={settingAutoArchive}
+                        onChange={(e) => setSettingAutoArchive(e.target.checked)}
+                      />
+                      <span>Auto-archive completed lists</span>
+                    </label>
+                    <span className={styles.settingsHint}>When all items in a list are checked, the list moves to Archive automatically.</span>
+                  </div>
+
+                  <div className={styles.settingsField}>
+                    <label className={styles.settingsLabel}>Keep trash for (days, 0 = forever)</label>
+                    <input
+                      className={styles.settingsInput}
+                      type="number"
+                      min={0}
+                      max={3650}
+                      value={settingTrashDays}
+                      onChange={(e) => setSettingTrashDays(Math.max(0, Math.min(3650, parseInt(e.target.value) || 0)))}
+                    />
+                    <span className={styles.settingsHint}>
+                      {settingTrashDays === 0 ? "Trash is kept forever until manually deleted" : `Items in trash are permanently deleted after ${settingTrashDays} day${settingTrashDays !== 1 ? "s" : ""}`}
+                    </span>
+                  </div>
+
                   {settingAdminMsg && (
                     <p className={`${styles.settingsMsg} ${settingAdminMsg.ok ? styles.settingsMsgOk : styles.settingsMsgErr}`}>
                       {settingAdminMsg.text}
                     </p>
                   )}
                   <div className={styles.settingsBtnRow}>
-                    <button className={styles.btnAccent} onClick={() => void saveAdminSettings()}>Save policy</button>
+                    <button className={styles.btnAccent} onClick={() => void saveAdminSettings()}>Save</button>
                   </div>
                 </div>
               )}
@@ -1120,6 +1230,14 @@ function IconSettings() {
   );
 }
 
+function IconArchive() {
+  return (
+    <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" style={{ flexShrink: 0 }}>
+      <path d="M20.54 5.23l-1.39-1.68C18.88 3.21 18.47 3 18 3H6c-.47 0-.88.21-1.16.55L3.46 5.23C3.17 5.57 3 6.02 3 6.5V19c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V6.5c0-.48-.17-.93-.46-1.27zM12 17.5L6.5 12H10v-2h4v2h3.5L12 17.5zM5.12 5l.81-1h12l.94 1H5.12z"/>
+    </svg>
+  );
+}
+
 function IconRestore() {
   return (
     <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor">
@@ -1134,8 +1252,10 @@ function NoteCard({
   item,
   canEdit,
   trashed = false,
+  archived = false,
   onPin,
   onDelete,
+  onArchive,
   onRestore,
   onEdit,
   onLabelClick,
@@ -1144,8 +1264,10 @@ function NoteCard({
   item: Item;
   canEdit: boolean;
   trashed?: boolean;
+  archived?: boolean;
   onPin: (item: Item) => void;
   onDelete: (id: number) => void;
+  onArchive?: (id: number) => void;
   onRestore?: (id: number) => void;
   onEdit: (item: Item) => void;
   onLabelClick: (label: string) => void;
@@ -1200,22 +1322,33 @@ function NoteCard({
       )}
       {canEdit && (
         <div className={styles.cardActions}>
-          {trashed ? (
+          {trashed || archived ? (
             <>
               <button
                 className={styles.iconBtn}
-                title="Restore"
+                title={trashed ? "Restore from trash" : "Unarchive"}
                 onClick={(e) => { e.stopPropagation(); onRestore?.(item.id); }}
               >
                 <IconRestore />
               </button>
-              <button
-                className={`${styles.iconBtn} ${styles.iconBtnDanger}`}
-                title="Delete permanently"
-                onClick={(e) => { e.stopPropagation(); onDelete(item.id); }}
-              >
-                <IconTrash />
-              </button>
+              {trashed && (
+                <button
+                  className={`${styles.iconBtn} ${styles.iconBtnDanger}`}
+                  title="Delete permanently"
+                  onClick={(e) => { e.stopPropagation(); onDelete(item.id); }}
+                >
+                  <IconTrash />
+                </button>
+              )}
+              {archived && (
+                <button
+                  className={styles.iconBtn}
+                  title="Move to trash"
+                  onClick={(e) => { e.stopPropagation(); onDelete(item.id); }}
+                >
+                  <IconTrash />
+                </button>
+              )}
             </>
           ) : (
             <>
@@ -1232,6 +1365,13 @@ function NoteCard({
                 onClick={(e) => { e.stopPropagation(); onPin(item); }}
               >
                 <IconPin active={item.pinned} />
+              </button>
+              <button
+                className={styles.iconBtn}
+                title="Archive"
+                onClick={(e) => { e.stopPropagation(); onArchive?.(item.id); }}
+              >
+                <IconArchive />
               </button>
               <button
                 className={styles.iconBtn}

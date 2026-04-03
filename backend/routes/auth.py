@@ -11,12 +11,13 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException, status
 from passlib.context import CryptContext
 from pydantic import BaseModel, field_validator
-from sqlalchemy import func, select
+from sqlalchemy import func, select  # noqa: F401 (func used below)
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app_settings import get_setting_raw
 from auth import JWT_EXPIRY_HOURS, Role, create_access_token, CurrentUser, get_current_user
 from database import get_db
-from models import AppSetting, User
+from models import User
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
@@ -25,14 +26,11 @@ pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 # ─── Helpers ───────────────────────────────────────────────────────────────
 
 async def _get_min_password_length(db: AsyncSession) -> int:
-    result = await db.execute(select(AppSetting).where(AppSetting.key == "min_password_length"))
-    setting = result.scalar_one_or_none()
-    if setting and setting.value:
-        try:
-            return max(0, int(setting.value))
-        except ValueError:
-            pass
-    return 8
+    raw = await get_setting_raw(db, "min_password_length")
+    try:
+        return max(0, int(raw))
+    except ValueError:
+        return 8
 
 
 def _check_password_length(password: str, min_len: int) -> None:

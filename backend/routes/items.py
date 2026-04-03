@@ -8,15 +8,16 @@ Permissions:
   DELETE /items/{id}     editor, admin  (owner or admin)
 """
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, field_validator
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import selectinload
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app_settings import get_all_settings
 from auth import CurrentUser, Role, get_current_user, require_role
 from database import get_db
 from models import ChecklistItem, Item, ItemType, User
@@ -43,6 +44,7 @@ class ItemBase(BaseModel):
     color: str = "default"
     pinned: bool = False
     archived: bool = False
+    trashed: bool = False
     labels: list[str] = []
     checklist_items: list[ChecklistItemSchema] = []
 
@@ -51,7 +53,6 @@ class ItemCreate(ItemBase):
     @field_validator("title")
     @classmethod
     def title_or_content_required(cls, v: str, info: Any) -> str:
-        # Allow empty title only if content is provided
         return v
 
 
@@ -61,6 +62,7 @@ class ItemUpdate(BaseModel):
     color: str | None = None
     pinned: bool | None = None
     archived: bool | None = None
+    trashed: bool | None = None
     labels: list[str] | None = None
     checklist_items: list[ChecklistItemSchema] | None = None
 
@@ -68,6 +70,7 @@ class ItemUpdate(BaseModel):
 class ItemResponse(ItemBase):
     id: int
     owner_id: int
+    trashed_at: datetime | None
     created_at: datetime
     updated_at: datetime
 
@@ -102,6 +105,19 @@ def _assert_owner_or_admin(item: Item, db_user: User, current_user: CurrentUser)
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not your item")
 
 
+async def _cleanup_expired_trash(owner_id: int, retention_days: int, db: AsyncSession) -> None:
+    if retention_days <= 0:
+        return
+    cutoff = datetime.now(timezone.utc) - timedelta(days=retention_days)
+    await db.execute(
+        delete(Item).where(
+            Item.owner_id == owner_id,
+            Item.trashed == True,  # noqa: E712
+            Item.trashed_at < cutoff,
+        )
+    )
+
+
 # ─── Routes ────────────────────────────────────────────────────────────────
 
 @router.get("/items", response_model=list[ItemResponse])
@@ -110,6 +126,10 @@ async def list_items(
     db: AsyncSession = Depends(get_db),
 ) -> list[Item]:
     db_user = await _get_db_user(current_user.sub, db)
+
+    settings = await get_all_settings(db)
+    await _cleanup_expired_trash(db_user.id, settings["trash_retention_days"], db)
+
     result = await db.execute(
         select(Item)
         .where(Item.owner_id == db_user.id)
@@ -137,7 +157,7 @@ async def create_item(
         owner_id=db_user.id,
     )
     db.add(item)
-    await db.flush()  # get item.id
+    await db.flush()
 
     for ci in body.checklist_items:
         db.add(ChecklistItem(
@@ -163,13 +183,21 @@ async def update_item(
     item = await _get_item_or_404(item_id, db)
     _assert_owner_or_admin(item, db_user, current_user)
 
-    for field, value in body.model_dump(exclude_none=True, exclude={"checklist_items"}).items():
+    for field, value in body.model_dump(
+        exclude_none=True, exclude={"checklist_items", "trashed"}
+    ).items():
         setattr(item, field, value)
+
+    # Handle trashed with timestamp
+    if body.trashed is not None:
+        item.trashed = body.trashed
+        item.trashed_at = datetime.now(timezone.utc) if body.trashed else None
+        if body.trashed:
+            item.archived = False  # un-archive when trashing
 
     item.updated_at = datetime.now(timezone.utc)
 
     if body.checklist_items is not None:
-        # Replace all checklist items
         for old in item.checklist_items:
             await db.delete(old)
         await db.flush()
@@ -183,6 +211,20 @@ async def update_item(
 
     await db.flush()
     await db.refresh(item, ["checklist_items"])
+
+    # Auto-archive completed lists
+    if (
+        item.item_type == ItemType.list
+        and not item.archived
+        and not item.trashed
+        and item.checklist_items
+    ):
+        settings = await get_all_settings(db)
+        if settings["auto_archive_completed_lists"]:
+            if all(ci.checked for ci in item.checklist_items):
+                item.archived = True
+                await db.flush()
+
     return item
 
 

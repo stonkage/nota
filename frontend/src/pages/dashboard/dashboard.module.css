@@ -926,6 +926,15 @@
 .settingsMsgOk { color: #4caf50; }
 .settingsMsgErr { color: var(--danger); }
 
+.settingsCheckRow {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  cursor: pointer;
+  font-size: 0.9rem;
+  color: var(--text-primary);
+}
+
 /* ── Empty state ─────────────────────────────────────────────────────────── */
 
 .empty {

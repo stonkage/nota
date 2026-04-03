@@ -68,6 +68,8 @@ class Item(Base):
     color = Column(String(30), nullable=False, default="default")
     pinned = Column(Boolean, nullable=False, default=False)
     archived = Column(Boolean, nullable=False, default=False)
+    trashed = Column(Boolean, nullable=False, default=False)
+    trashed_at = Column(DateTime(timezone=True), nullable=True)
     labels = Column(ARRAY(String), nullable=False, server_default="{}", default=list)
     created_at = Column(DateTime(timezone=True), default=_now, nullable=False)
     updated_at = Column(DateTime(timezone=True), default=_now, onupdate=_now, nullable=False)
