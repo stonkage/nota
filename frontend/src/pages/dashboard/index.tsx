@@ -889,6 +889,7 @@ function DashboardPage({ user }: { user: SessionUser }) {
 
               {/* Avatar + name */}
               <div className={styles.settingsSection}>
+                <div className={styles.settingsSectionTitle}>Profile</div>
                 <div className={styles.avatarUploadRow}>
                   <label className={styles.avatarLarge} title="Click to change photo">
                     {profile?.avatar
@@ -936,7 +937,7 @@ function DashboardPage({ user }: { user: SessionUser }) {
 
               {/* Change password */}
               <div className={styles.settingsSection}>
-                <div className={styles.settingsSectionTitle}>Change password</div>
+                <div className={styles.settingsSectionTitle}>Security</div>
                 <div className={styles.settingsField}>
                   <label className={styles.settingsLabel}>Current password</label>
                   <input className={styles.settingsInput} type="password" value={settingCurPw} onChange={(e) => setSettingCurPw(e.target.value)} />
@@ -1022,10 +1023,10 @@ function DashboardPage({ user }: { user: SessionUser }) {
                 </div>
               )}
 
-              {/* App policy — admin only */}
+              {/* Security policy — admin only */}
               {user.role === "admin" && (
                 <div className={styles.settingsSection}>
-                  <div className={styles.settingsSectionTitle}>Policy</div>
+                  <div className={styles.settingsSectionTitle}>Security</div>
                   <div className={styles.settingsField}>
                     <label className={styles.settingsLabel}>Minimum password length (0 = no minimum)</label>
                     <input className={styles.settingsInput} type="number" min={0} max={128} value={settingMinPwLen}
@@ -1034,18 +1035,25 @@ function DashboardPage({ user }: { user: SessionUser }) {
                   </div>
                   <div className={styles.settingsField}>
                     <label className={styles.settingsCheckRow}>
+                      <input type="checkbox" checked={settingCaseInsensitive} onChange={(e) => setSettingCaseInsensitive(e.target.checked)} />
+                      <span>Case-insensitive usernames</span>
+                    </label>
+                  </div>
+                </div>
+              )}
+
+              {/* Behaviour — admin only */}
+              {user.role === "admin" && (
+                <div className={styles.settingsSection}>
+                  <div className={styles.settingsSectionTitle}>Behaviour</div>
+                  <div className={styles.settingsField}>
+                    <label className={styles.settingsCheckRow}>
                       <input type="checkbox" checked={settingAutoArchive} onChange={(e) => setSettingAutoArchive(e.target.checked)} />
                       <span>Auto-archive completed lists</span>
                     </label>
                   </div>
                   <div className={styles.settingsField}>
-                    <label className={styles.settingsCheckRow}>
-                      <input type="checkbox" checked={settingCaseInsensitive} onChange={(e) => setSettingCaseInsensitive(e.target.checked)} />
-                      <span>Case-insensitive usernames</span>
-                    </label>
-                  </div>
-                  <div className={styles.settingsField}>
-                    <label className={styles.settingsLabel}>Keep trash for days (0 = forever)</label>
+                    <label className={styles.settingsLabel}>Trash retention days (0 = keep forever)</label>
                     <input className={styles.settingsInput} type="number" min={0} max={3650} value={settingTrashDays}
                       onChange={(e) => setSettingTrashDays(Math.max(0, Math.min(3650, parseInt(e.target.value) || 0)))} />
                     <span className={styles.settingsHint}>{settingTrashDays === 0 ? "Keep forever" : `Delete after ${settingTrashDays} day${settingTrashDays !== 1 ? "s" : ""}`}</span>
@@ -1059,10 +1067,10 @@ function DashboardPage({ user }: { user: SessionUser }) {
                 </div>
               )}
 
-              {/* Sign out */}
+              {/* Account */}
               <div className={styles.settingsSection}>
                 <div className={styles.settingsSectionTitle}>Account</div>
-                <p className={styles.settingsHint} style={{ marginBottom: "0.75rem" }}>Signed in as <strong>{user.username}</strong></p>
+                <p className={styles.settingsHint} style={{ marginBottom: "0.75rem" }}>Signed in as <strong>{user.username}</strong> &middot; <span style={{ textTransform: "capitalize" }}>{user.role}</span></p>
                 <a href="/auth/logout" className={styles.btnDanger}>Sign out</a>
               </div>
 
