@@ -269,6 +269,12 @@
   min-height: 1.75rem;
 }
 
+.labelInputRow {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
 .labelInput {
   background: transparent;
   border: none;
@@ -280,6 +286,25 @@
   padding: 0.1rem 0.25rem;
   min-width: 90px;
 }
+
+.labelAddBtn {
+  background: var(--bg-hover);
+  border: none;
+  border-radius: 50%;
+  color: var(--text-primary);
+  font-size: 1rem;
+  width: 22px;
+  height: 22px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 0.15s;
+}
+
+.labelAddBtn:hover { background: var(--accent); color: #202124; }
 
 .labelChip {
   display: inline-flex;

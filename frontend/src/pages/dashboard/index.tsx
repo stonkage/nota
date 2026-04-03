@@ -118,6 +118,18 @@ function DashboardPage({ user }: { user: SessionUser }) {
     }
   }
 
+  function addComposeLabel() {
+    const v = composeLabelInput.trim().toLowerCase();
+    if (v && !composeLabels.includes(v)) setComposeLabels((p) => [...p, v]);
+    setComposeLabelInput("");
+  }
+
+  function addEditLabel() {
+    const v = editLabelInput.trim().toLowerCase();
+    if (v && !editLabels.includes(v)) setEditLabels((p) => [...p, v]);
+    setEditLabelInput("");
+  }
+
   function openEdit(item: Item) {
     setEditingItem(item);
     setEditTitle(item.title);
@@ -311,20 +323,18 @@ function DashboardPage({ user }: { user: SessionUser }) {
                     {composeLabels.map((l) => (
                       <span key={l} className={styles.labelChip}>{l}<button onClick={() => setComposeLabels((p) => p.filter((x) => x !== l))}>✕</button></span>
                     ))}
-                    <input
-                      className={styles.labelInput}
-                      placeholder="Add label…"
-                      value={composeLabelInput}
-                      onChange={(e) => setComposeLabelInput(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter" && composeLabelInput.trim()) {
-                          e.preventDefault();
-                          const v = composeLabelInput.trim().toLowerCase();
-                          if (!composeLabels.includes(v)) setComposeLabels((p) => [...p, v]);
-                          setComposeLabelInput("");
-                        }
-                      }}
-                    />
+                    <div className={styles.labelInputRow}>
+                      <input
+                        className={styles.labelInput}
+                        placeholder="Add label…"
+                        value={composeLabelInput}
+                        onChange={(e) => setComposeLabelInput(e.target.value)}
+                        onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addComposeLabel(); } }}
+                      />
+                      {composeLabelInput.trim() && (
+                        <button className={styles.labelAddBtn} onClick={addComposeLabel}>+</button>
+                      )}
+                    </div>
                   </div>
                   <div className={styles.composeActions}>
                     <button className={styles.btnGhost} onClick={resetCompose}>Close</button>
@@ -449,20 +459,18 @@ function DashboardPage({ user }: { user: SessionUser }) {
               {editLabels.map((l) => (
                 <span key={l} className={styles.labelChip}>{l}<button onClick={() => setEditLabels((p) => p.filter((x) => x !== l))}>✕</button></span>
               ))}
-              <input
-                className={styles.labelInput}
-                placeholder="Add label…"
-                value={editLabelInput}
-                onChange={(e) => setEditLabelInput(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" && editLabelInput.trim()) {
-                    e.preventDefault();
-                    const v = editLabelInput.trim().toLowerCase();
-                    if (!editLabels.includes(v)) setEditLabels((p) => [...p, v]);
-                    setEditLabelInput("");
-                  }
-                }}
-              />
+              <div className={styles.labelInputRow}>
+                <input
+                  className={styles.labelInput}
+                  placeholder="Add label…"
+                  value={editLabelInput}
+                  onChange={(e) => setEditLabelInput(e.target.value)}
+                  onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addEditLabel(); } }}
+                />
+                {editLabelInput.trim() && (
+                  <button className={styles.labelAddBtn} onClick={addEditLabel}>+</button>
+                )}
+              </div>
             </div>
             <div className={styles.composeActions}>
               <button className={styles.btnGhost} onClick={() => setEditingItem(null)}>Cancel</button>
