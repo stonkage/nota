@@ -158,7 +158,8 @@ function DashboardPage({ user }: { user: SessionUser }) {
   // User management (admin)
   const [userList, setUserList] = useState<ManagedUser[]>([]);
   const [userMgmtMsg, setUserMgmtMsg] = useState<{ id: number; ok: boolean; text: string } | null>(null);
-  const [resetPwUserId, setResetPwUserId] = useState<number | null>(null);
+  const [userEditOpen, setUserEditOpen] = useState<ManagedUser | null>(null);
+  const [userEditRole, setUserEditRole] = useState("");
   const [resetPwValue, setResetPwValue] = useState("");
 
   // Profile state (fetched from /api/me when settings opens)
@@ -390,7 +391,6 @@ function DashboardPage({ user }: { user: SessionUser }) {
     });
     if (res.status === 204) {
       setUserMgmtMsg({ id, ok: true, text: "Password reset." });
-      setResetPwUserId(null);
       setResetPwValue("");
     } else {
       const d = (await res.json()) as { detail?: string };
@@ -403,10 +403,18 @@ function DashboardPage({ user }: { user: SessionUser }) {
     const res = await fetch(`/api/admin/users/${id}`, { method: "DELETE" });
     if (res.status === 204) {
       setUserList((prev) => prev.filter((u) => u.id !== id));
+      setUserEditOpen(null);
     } else {
       const d = (await res.json()) as { detail?: string };
       setUserMgmtMsg({ id, ok: false, text: d.detail ?? "Failed." });
     }
+  }
+
+  function openUserEdit(u: ManagedUser) {
+    setUserEditOpen(u);
+    setUserEditRole(u.role);
+    setResetPwValue("");
+    setUserMgmtMsg(null);
   }
 
   async function shareItem(itemId: number, username: string) {
@@ -1152,40 +1160,10 @@ function DashboardPage({ user }: { user: SessionUser }) {
                           <div className={styles.userRowName}>{u.display_name ?? u.username}</div>
                           <div className={styles.userRowMeta}>{u.email ?? u.sub}</div>
                         </div>
-                        <select
-                          className={styles.roleSelect}
-                          value={u.role}
-                          onChange={(e) => void changeUserRole(u.id, e.target.value)}
-                        >
-                          <option value="admin">Admin</option>
-                          <option value="editor">Editor</option>
-                          <option value="viewer">Viewer</option>
-                        </select>
-                        {resetPwUserId === u.id ? (
-                          <div className={styles.resetPwRow}>
-                            <input
-                              className={styles.settingsInput}
-                              type="password"
-                              placeholder="New password"
-                              value={resetPwValue}
-                              onChange={(e) => setResetPwValue(e.target.value)}
-                              autoFocus
-                            />
-                            <button className={styles.btnAccent} style={{ whiteSpace: "nowrap" }} onClick={() => void resetUserPassword(u.id)}>Set</button>
-                            <button className={styles.btnGhost} onClick={() => { setResetPwUserId(null); setResetPwValue(""); }}>✕</button>
-                          </div>
-                        ) : (
-                          <button className={styles.btnGhost} style={{ fontSize: "0.75rem" }} onClick={() => { setResetPwUserId(u.id); setResetPwValue(""); }}>Reset pw</button>
-                        )}
-                        {u.sub !== user.sub && (
-                          <button className={`${styles.iconBtn} ${styles.iconBtnDanger}`} title="Delete user"
-                            onClick={() => void deleteUser(u.id)}>
-                            <IconTrash />
-                          </button>
-                        )}
-                        {userMgmtMsg?.id === u.id && (
-                          <span className={`${styles.settingsMsg} ${userMgmtMsg.ok ? styles.settingsMsgOk : styles.settingsMsgErr}`}>{userMgmtMsg.text}</span>
-                        )}
+                        <span className={`${styles.roleBadge} ${styles[`role_${u.role}`]}`}>{u.role}</span>
+                        <button className={styles.iconBtn} title="Edit user" onClick={() => openUserEdit(u)}>
+                          <IconEdit />
+                        </button>
                       </div>
                     ))}
                   </div>
@@ -1270,6 +1248,64 @@ function DashboardPage({ user }: { user: SessionUser }) {
                 <a href="/auth/logout" className={styles.btnDanger}>Sign out</a>
               </div>
 
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── User edit popup ── */}
+      {userEditOpen && (
+        <div className={styles.modalOverlay} style={{ zIndex: 120 }} onClick={() => setUserEditOpen(null)}>
+          <div className={styles.userEditModal} onClick={(e) => e.stopPropagation()}>
+            <div className={styles.userEditHeader}>
+              <span className={styles.userEditAvatar}>{(userEditOpen.display_name ?? userEditOpen.username)[0]?.toUpperCase()}</span>
+              <div className={styles.userEditHeaderInfo}>
+                <div className={styles.userEditName}>{userEditOpen.display_name ?? userEditOpen.username}</div>
+                <div className={styles.userEditSub}>{userEditOpen.email ?? userEditOpen.sub}</div>
+              </div>
+              <button className={styles.settingsClose} onClick={() => setUserEditOpen(null)}>
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+              </button>
+            </div>
+
+            <div className={styles.userEditBody}>
+              <div className={styles.settingsField}>
+                <label className={styles.settingsLabel}>Role</label>
+                <div className={styles.themeToggle}>
+                  {(["admin", "editor", "viewer"] as const).map((r) => (
+                    <button key={r} style={{ textTransform: "capitalize" }}
+                      className={`${styles.themeBtn} ${userEditRole === r ? styles.themeBtnActive : ""}`}
+                      onClick={() => setUserEditRole(r)}>{r}</button>
+                  ))}
+                </div>
+              </div>
+
+              <div className={styles.settingsField}>
+                <label className={styles.settingsLabel}>Reset password</label>
+                <div className={styles.shareInputRow}>
+                  <input className={styles.shareInput} type="password" placeholder="New password…"
+                    value={resetPwValue} onChange={(e) => setResetPwValue(e.target.value)}
+                    onKeyDown={(e) => { if (e.key === "Enter" && resetPwValue.trim()) void resetUserPassword(userEditOpen.id); }} />
+                  <button className={styles.btnAccent} disabled={!resetPwValue.trim()}
+                    onClick={() => void resetUserPassword(userEditOpen.id)}>Set</button>
+                </div>
+              </div>
+
+              {userMgmtMsg?.id === userEditOpen.id && (
+                <p className={`${styles.settingsMsg} ${userMgmtMsg.ok ? styles.settingsMsgOk : styles.settingsMsgErr}`}>{userMgmtMsg.text}</p>
+              )}
+
+              {userEditOpen.sub !== user.sub && (
+                <div className={styles.userEditDanger}>
+                  <div className={styles.settingsLabel}>Danger zone</div>
+                  <button className={styles.btnDanger} onClick={() => void deleteUser(userEditOpen.id)}>Delete user</button>
+                </div>
+              )}
+            </div>
+
+            <div className={styles.userEditFooter}>
+              <button className={styles.btnGhost} onClick={() => setUserEditOpen(null)}>Cancel</button>
+              <button className={styles.btnAccent} onClick={() => void changeUserRole(userEditOpen.id, userEditRole)}>Save role</button>
             </div>
           </div>
         </div>
