@@ -56,12 +56,17 @@ html[data-theme="light"] {
   --card-grey:    #e8eaed;
 }
 
-html, body {
+html {
+  height: 100%;
+  font-size: 16px; /* overridden by applyTextSize() via inline style */
+}
+
+body {
   height: 100%;
   background: var(--bg-primary);
   color: var(--text-primary);
   font-family: 'Google Sans', Roboto, -apple-system, BlinkMacSystemFont, sans-serif;
-  font-size: 16px;
+  font-size: 1rem; /* inherits from html so text-size setting cascades everywhere */
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
 }

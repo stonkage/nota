@@ -485,7 +485,7 @@
   animation: overlayOut 0.18s ease forwards;
 }
 
-/* Compose: full-screen slide-up sheet, no dim */
+/* Compose: full-screen slide-up sheet on mobile */
 .composeOverlay {
   position: fixed;
   inset: 0;
@@ -508,6 +508,32 @@
 }
 .composeOverlay.closing .composeSheet {
   animation: sheetDown 0.2s cubic-bezier(0.32, 0.72, 0, 1) forwards;
+}
+
+/* Desktop: centred panel instead of full-screen sheet */
+@media (min-width: 640px) {
+  .composeOverlay {
+    background: rgba(0,0,0,0.6);
+    align-items: center;
+    justify-content: center;
+    padding: 1rem;
+  }
+  .composeOverlay.closing {
+    animation: overlayOut 0.18s ease forwards;
+  }
+  .composeSheet {
+    flex: unset;
+    width: 100%;
+    max-width: 560px;
+    max-height: 90dvh;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    box-shadow: 0 8px 32px rgba(0,0,0,0.6);
+    animation: scaleIn 0.2s cubic-bezier(0.32, 0.72, 0, 1);
+  }
+  .composeOverlay.closing .composeSheet {
+    animation: scaleOut 0.18s cubic-bezier(0.32, 0.72, 0, 1) forwards;
+  }
 }
 
 /* Content area scrolls; footer is pinned at bottom */

@@ -1640,6 +1640,7 @@ function NoteCard({
               key={i}
               className={`${styles.checklistCardItem} ${ci.checked ? styles.checked : ""}`}
               onPointerDown={(e) => { e.stopPropagation(); e.preventDefault(); if (canEdit) onToggleCheck(item, i); }}
+              onClick={(e) => e.stopPropagation()}
             >
               <span className={styles.checkboxIcon}>
                 {ci.checked ? (
