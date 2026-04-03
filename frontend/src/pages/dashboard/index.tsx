@@ -768,7 +768,7 @@ function DashboardPage({ user }: { user: SessionUser }) {
           </button>
           <div className={styles.headerBrand}>
             <svg width="22" height="22" viewBox="0 0 24 24" fill="var(--accent)">
-              <path d="M9 21c0 .55.45 1 1 1h4c.55 0 1-.45 1-1v-1H9v1zm3-19C8.14 2 5 5.14 5 9c0 2.38 1.19 4.47 3 5.74V17c0 .55.45 1 1 1h6c.55 0 1-.45 1-1v-2.26c1.81-1.27 3-3.36 3-5.74 0-3.86-3.14-7-7-7z" />
+              <path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-5 14H7v-2h7v2zm3-4H7v-2h10v2zm0-4H7V7h10v2z" />
             </svg>
             <span>Nota</span>
           </div>
@@ -793,7 +793,7 @@ function DashboardPage({ user }: { user: SessionUser }) {
         <aside className={`${styles.drawer} ${drawerOpen ? styles.drawerOpen : ""}`}>
           <div className={styles.drawerHeader}>
             <svg width="22" height="22" viewBox="0 0 24 24" fill="var(--accent)">
-              <path d="M9 21c0 .55.45 1 1 1h4c.55 0 1-.45 1-1v-1H9v1zm3-19C8.14 2 5 5.14 5 9c0 2.38 1.19 4.47 3 5.74V17c0 .55.45 1 1 1h6c.55 0 1-.45 1-1v-2.26c1.81-1.27 3-3.36 3-5.74 0-3.86-3.14-7-7-7z" />
+              <path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-5 14H7v-2h7v2zm3-4H7v-2h10v2zm0-4H7V7h10v2z" />
             </svg>
             <span className={styles.drawerBrandName}>Nota</span>
           </div>
@@ -1480,7 +1480,7 @@ function DashboardPage({ user }: { user: SessionUser }) {
                     <input className={styles.shareInput} placeholder="Username to share with…"
                       value={shareInput} onChange={(e) => setShareInput(e.target.value)}
                       onKeyDown={(e) => { if (e.key === "Enter" && shareInput.trim()) { e.preventDefault(); void shareItem(editingItem.id, shareInput); }}} />
-                    <button className={styles.btnAccent} style={{ fontSize: "0.8rem" }}
+                    <button className={styles.btnAccent}
                       disabled={!shareInput.trim()} onClick={() => void shareItem(editingItem.id, shareInput)}>
                       Share
                     </button>
@@ -1570,7 +1570,7 @@ function IconLabel() {
 function IconNotes() {
   return (
     <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" style={{ flexShrink: 0 }}>
-      <path d="M9 21c0 .55.45 1 1 1h4c.55 0 1-.45 1-1v-1H9v1zm3-19C8.14 2 5 5.14 5 9c0 2.38 1.19 4.47 3 5.74V17c0 .55.45 1 1 1h6c.55 0 1-.45 1-1v-2.26c1.81-1.27 3-3.36 3-5.74 0-3.86-3.14-7-7-7z" />
+      <path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-5 14H7v-2h7v2zm3-4H7v-2h10v2zm0-4H7V7h10v2z" />
     </svg>
   );
 }
