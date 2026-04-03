@@ -400,3 +400,108 @@ async def remove_share(
     await db.execute(
         delete(ItemShare).where(ItemShare.item_id == item_id, ItemShare.user_id == user_id)
     )
+
+
+# ─── Backup / Restore ──────────────────────────────────────────────────────
+
+class BackupOptions(BaseModel):
+    include_trashed: bool = True
+    include_archived: bool = True
+
+
+@router.get("/backup")
+async def backup_items(
+    include_trashed: bool = True,
+    include_archived: bool = True,
+    current_user: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    """Export the current user's own items as a JSON blob."""
+    db_user = await _get_db_user(current_user.sub, db)
+
+    query = (
+        select(Item)
+        .where(Item.owner_id == db_user.id)
+        .options(
+            selectinload(Item.checklist_items),
+            selectinload(Item.shares).selectinload(ItemShare.user),
+            selectinload(Item.owner),
+        )
+        .order_by(Item.created_at.asc())
+    )
+    result = await db.execute(query)
+    items = result.scalars().all()
+
+    exported = []
+    for item in items:
+        if not include_trashed and item.trashed:
+            continue
+        if not include_archived and item.archived and not item.trashed:
+            continue
+        exported.append(_build_response(item, db_user.id))
+
+    return {
+        "version": 1,
+        "exported_by": current_user.username,
+        "item_count": len(exported),
+        "items": exported,
+    }
+
+
+@router.post("/restore", status_code=status.HTTP_200_OK)
+async def restore_items(
+    body: dict,
+    current_user: CurrentUser = Depends(require_role(Role.editor, Role.admin)),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    """Import items from a backup blob. Creates new items; never overwrites."""
+    db_user = await _get_db_user(current_user.sub, db)
+
+    raw_items = body.get("items")
+    if not isinstance(raw_items, list):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid backup format")
+
+    created = 0
+    now = datetime.now(timezone.utc)
+
+    for raw in raw_items:
+        if not isinstance(raw, dict):
+            continue
+
+        # Resolve item_type safely
+        try:
+            item_type = ItemType(raw.get("item_type", "note"))
+        except ValueError:
+            item_type = ItemType.note
+
+        item = Item(
+            title=str(raw.get("title", ""))[:500],
+            content=raw.get("content"),
+            item_type=item_type,
+            color=str(raw.get("color", "default"))[:30],
+            pinned=bool(raw.get("pinned", False)),
+            archived=bool(raw.get("archived", False)),
+            trashed=bool(raw.get("trashed", False)),
+            trashed_at=None,
+            labels=[str(l)[:100] for l in raw.get("labels", []) if isinstance(l, str)][:20],
+            created_at=now,
+            updated_at=now,
+            owner_id=db_user.id,
+        )
+        db.add(item)
+        await db.flush()  # get item.id
+
+        for pos, ci in enumerate(raw.get("checklist_items", [])):
+            if not isinstance(ci, dict):
+                continue
+            db.add(ChecklistItem(
+                item_id=item.id,
+                text=str(ci.get("text", ""))[:1000],
+                checked=bool(ci.get("checked", False)),
+                position=pos,
+            ))
+
+        created += 1
+
+    await db.flush()
+    return {"restored": created}

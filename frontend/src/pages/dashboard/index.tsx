@@ -165,6 +165,9 @@ function DashboardPage({ user }: { user: SessionUser }) {
   const [theme, setTheme] = useState<"dark" | "light">("dark");
   const [confettiEnabled, setConfettiEnabled] = useState(true);
   const [textSize, setTextSize] = useState<TextSize>("medium");
+  const [backupIncludeTrashed, setBackupIncludeTrashed] = useState(false);
+  const [backupIncludeArchived, setBackupIncludeArchived] = useState(true);
+  const [backupMsg, setBackupMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
   // Compose modal
   const [composing, setComposing] = useState(false);
@@ -617,6 +620,52 @@ function DashboardPage({ user }: { user: SessionUser }) {
     if (!confirm("Permanently delete all items in trash? This cannot be undone.")) return;
     await Promise.all(trashed.map((i) => fetch(`/api/items/${i.id}`, { method: "DELETE" })));
     setItems((prev) => prev.filter((i) => !i.trashed));
+  }
+
+  async function downloadBackup() {
+    setBackupMsg(null);
+    const params = new URLSearchParams({
+      include_trashed: String(backupIncludeTrashed),
+      include_archived: String(backupIncludeArchived),
+    });
+    try {
+      const res = await fetch(`/api/backup?${params}`);
+      if (!res.ok) { setBackupMsg({ ok: false, text: "Backup failed" }); return; }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `keepclone-backup-${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      setBackupMsg({ ok: true, text: "Backup downloaded" });
+    } catch {
+      setBackupMsg({ ok: false, text: "Backup failed" });
+    }
+  }
+
+  async function restoreBackup(file: File) {
+    setBackupMsg(null);
+    try {
+      const text = await file.text();
+      const json: unknown = JSON.parse(text);
+      const res = await fetch("/api/backup", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(json),
+      });
+      const data = (await res.json()) as { restored?: number; error?: string };
+      if (res.ok) {
+        setBackupMsg({ ok: true, text: `Restored ${data.restored ?? 0} notes` });
+        // Reload items so restored notes appear
+        const r = await fetch("/api/items");
+        if (r.ok) setItems((await r.json()) as Item[]);
+      } else {
+        setBackupMsg({ ok: false, text: data.error ?? "Restore failed" });
+      }
+    } catch {
+      setBackupMsg({ ok: false, text: "Invalid backup file" });
+    }
   }
 
   async function toggleChecklistItem(item: Item, index: number) {
@@ -1146,6 +1195,33 @@ function DashboardPage({ user }: { user: SessionUser }) {
                   </div>
                 </div>
               )}
+
+              {/* Backup & Restore */}
+              <div className={styles.settingsSection}>
+                <div className={styles.settingsSectionTitle}>Backup &amp; Restore</div>
+                <div className={styles.settingsField}>
+                  <label className={styles.settingsLabel}>Export options</label>
+                  <label className={styles.settingsCheckRow}>
+                    <input type="checkbox" checked={backupIncludeArchived} onChange={(e) => setBackupIncludeArchived(e.target.checked)} />
+                    <span>Include archived notes</span>
+                  </label>
+                  <label className={styles.settingsCheckRow} style={{ marginTop: "0.25rem" }}>
+                    <input type="checkbox" checked={backupIncludeTrashed} onChange={(e) => setBackupIncludeTrashed(e.target.checked)} />
+                    <span>Include trashed notes</span>
+                  </label>
+                </div>
+                <div className={styles.settingsBtnRow}>
+                  <button className={styles.btnAccent} onClick={() => void downloadBackup()}>Download backup</button>
+                  <label className={styles.btnGhost} style={{ cursor: "pointer" }}>
+                    Restore from file
+                    <input type="file" accept=".json,application/json" style={{ display: "none" }}
+                      onChange={(e) => { const f = e.target.files?.[0]; if (f) void restoreBackup(f); e.target.value = ""; }} />
+                  </label>
+                </div>
+                {backupMsg && (
+                  <p className={`${styles.settingsMsg} ${backupMsg.ok ? styles.settingsMsgOk : styles.settingsMsgErr}`}>{backupMsg.text}</p>
+                )}
+              </div>
 
               {/* Account */}
               <div className={styles.settingsSection}>
