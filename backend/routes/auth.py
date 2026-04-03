@@ -1,8 +1,9 @@
 """
-routes/auth.py — Local registration and login.
+routes/auth.py — Local registration, login, and password change.
 
-POST /auth/register  — create account (first user becomes admin)
-POST /auth/login     — validate password, return signed JWT
+POST /auth/register       — create account (first user becomes admin)
+POST /auth/login          — validate password, return signed JWT
+PUT  /auth/password       — change own password (requires current password)
 """
 
 from datetime import datetime, timezone
@@ -13,12 +14,33 @@ from pydantic import BaseModel, field_validator
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from auth import JWT_EXPIRY_HOURS, Role, create_access_token
+from auth import JWT_EXPIRY_HOURS, Role, create_access_token, CurrentUser, get_current_user
 from database import get_db
-from models import User
+from models import AppSetting, User
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
+
+
+# ─── Helpers ───────────────────────────────────────────────────────────────
+
+async def _get_min_password_length(db: AsyncSession) -> int:
+    result = await db.execute(select(AppSetting).where(AppSetting.key == "min_password_length"))
+    setting = result.scalar_one_or_none()
+    if setting and setting.value:
+        try:
+            return max(0, int(setting.value))
+        except ValueError:
+            pass
+    return 8
+
+
+def _check_password_length(password: str, min_len: int) -> None:
+    if min_len > 0 and len(password) < min_len:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=f"Password must be at least {min_len} characters",
+        )
 
 
 # ─── Schemas ───────────────────────────────────────────────────────────────
@@ -38,17 +60,15 @@ class RegisterRequest(BaseModel):
             raise ValueError("Username must be at most 50 characters")
         return v
 
-    @field_validator("password")
-    @classmethod
-    def password_valid(cls, v: str) -> str:
-        if len(v) < 8:
-            raise ValueError("Password must be at least 8 characters")
-        return v
-
 
 class LoginRequest(BaseModel):
     username: str
     password: str
+
+
+class PasswordChangeRequest(BaseModel):
+    current_password: str
+    new_password: str
 
 
 class UserInfo(BaseModel):
@@ -72,11 +92,13 @@ async def register(
     body: RegisterRequest,
     db: AsyncSession = Depends(get_db),
 ) -> AuthResponse:
+    min_len = await _get_min_password_length(db)
+    _check_password_length(body.password, min_len)
+
     existing = await db.execute(select(User).where(User.sub == body.username))
     if existing.scalar_one_or_none():
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Username already taken")
 
-    # First registered user becomes admin; everyone else starts as viewer
     count = (await db.execute(select(func.count()).select_from(User))).scalar_one()
     role = Role.admin if count == 0 else Role.editor
 
@@ -134,3 +156,24 @@ async def login(
         access_token=token,
         user=UserInfo(sub=user.sub, username=user.username, email=user.email, role=user.role),
     )
+
+
+@router.put("/password", status_code=status.HTTP_204_NO_CONTENT)
+async def change_password(
+    body: PasswordChangeRequest,
+    current_user: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> None:
+    result = await db.execute(select(User).where(User.sub == current_user.sub))
+    user = result.scalar_one_or_none()
+    if not user or not user.password_hash:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
+
+    if not pwd_context.verify(body.current_password, user.password_hash):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Current password is incorrect")
+
+    min_len = await _get_min_password_length(db)
+    _check_password_length(body.new_password, min_len)
+
+    user.password_hash = pwd_context.hash(body.new_password)
+    await db.flush()

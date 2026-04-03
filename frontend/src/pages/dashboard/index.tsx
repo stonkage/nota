@@ -41,6 +41,30 @@ const CARD_COLORS: Record<string, string> = {
   grey: "#3c3f41",
 };
 
+// ── Helpers ───────────────────────────────────────────────────────────────
+
+function resizeImageToBase64(file: File, size: number): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    const url = URL.createObjectURL(file);
+    img.onload = () => {
+      const canvas = document.createElement("canvas");
+      canvas.width = size;
+      canvas.height = size;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) { reject(new Error("no canvas context")); return; }
+      const s = Math.min(img.width, img.height);
+      const x = (img.width - s) / 2;
+      const y = (img.height - s) / 2;
+      ctx.drawImage(img, x, y, s, s, 0, 0, size, size);
+      URL.revokeObjectURL(url);
+      resolve(canvas.toDataURL("image/jpeg", 0.82));
+    };
+    img.onerror = reject;
+    img.src = url;
+  });
+}
+
 // ── Dashboard Page ────────────────────────────────────────────────────────
 
 function DashboardPage({ user }: { user: SessionUser }) {
@@ -51,6 +75,24 @@ function DashboardPage({ user }: { user: SessionUser }) {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [fabOpen, setFabOpen] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
+
+  // Profile state (fetched from /api/me when settings opens)
+  const [profile, setProfile] = useState<{
+    display_name: string | null;
+    avatar: string | null;
+    email: string | null;
+  } | null>(null);
+
+  // Settings form state
+  const [settingDisplayName, setSettingDisplayName] = useState("");
+  const [settingEmail, setSettingEmail] = useState("");
+  const [settingProfileMsg, setSettingProfileMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [settingCurPw, setSettingCurPw] = useState("");
+  const [settingNewPw, setSettingNewPw] = useState("");
+  const [settingPwMsg, setSettingPwMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [settingMinPwLen, setSettingMinPwLen] = useState(8);
+  const [settingAdminMsg, setSettingAdminMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [theme, setTheme] = useState<"dark" | "light">("dark");
 
   // Compose modal
   const [composing, setComposing] = useState(false);
@@ -83,6 +125,107 @@ function DashboardPage({ user }: { user: SessionUser }) {
   }, []);
 
   useEffect(() => { void fetchItems(); }, [fetchItems]);
+
+  // Apply saved theme on mount
+  useEffect(() => {
+    const saved = (typeof localStorage !== "undefined" && localStorage.getItem("theme")) as "light" | "dark" | null;
+    if (saved === "light" || saved === "dark") {
+      setTheme(saved);
+      document.documentElement.setAttribute("data-theme", saved);
+    }
+  }, []);
+
+  function applyTheme(t: "light" | "dark") {
+    setTheme(t);
+    document.documentElement.setAttribute("data-theme", t);
+    localStorage.setItem("theme", t);
+  }
+
+  async function openSettings() {
+    setShowSettings(true);
+    setDrawerOpen(false);
+    setSettingProfileMsg(null);
+    setSettingPwMsg(null);
+    setSettingAdminMsg(null);
+    setSettingCurPw("");
+    setSettingNewPw("");
+    try {
+      const res = await fetch("/api/me");
+      if (res.ok) {
+        const data = (await res.json()) as { display_name: string | null; avatar: string | null; email: string | null };
+        setProfile(data);
+        setSettingDisplayName(data.display_name ?? "");
+        setSettingEmail(data.email ?? "");
+      }
+      if (user.role === "admin") {
+        const sr = await fetch("/api/admin/settings");
+        if (sr.ok) {
+          const sd = (await sr.json()) as { min_password_length: number };
+          setSettingMinPwLen(sd.min_password_length);
+        }
+      }
+    } catch { /* ignore */ }
+  }
+
+  async function saveProfile() {
+    setSettingProfileMsg(null);
+    const res = await fetch("/api/me", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ display_name: settingDisplayName || null, email: settingEmail || null }),
+    });
+    if (res.ok) {
+      const data = (await res.json()) as { display_name: string | null; avatar: string | null; email: string | null };
+      setProfile(data);
+      setSettingProfileMsg({ ok: true, text: "Profile updated." });
+    } else {
+      setSettingProfileMsg({ ok: false, text: "Failed to update profile." });
+    }
+  }
+
+  async function savePassword() {
+    setSettingPwMsg(null);
+    const res = await fetch("/api/auth/password", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ current_password: settingCurPw, new_password: settingNewPw }),
+    });
+    if (res.status === 204) {
+      setSettingPwMsg({ ok: true, text: "Password changed." });
+      setSettingCurPw("");
+      setSettingNewPw("");
+    } else {
+      const d = (await res.json()) as { detail?: string };
+      setSettingPwMsg({ ok: false, text: d.detail ?? "Failed to change password." });
+    }
+  }
+
+  async function saveAdminSettings() {
+    setSettingAdminMsg(null);
+    const res = await fetch("/api/admin/settings", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ min_password_length: settingMinPwLen }),
+    });
+    if (res.ok) {
+      setSettingAdminMsg({ ok: true, text: "Settings saved." });
+    } else {
+      setSettingAdminMsg({ ok: false, text: "Failed to save." });
+    }
+  }
+
+  async function uploadAvatar(file: File) {
+    const base64 = await resizeImageToBase64(file, 200);
+    const res = await fetch("/api/me/avatar", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ avatar: base64 }),
+    });
+    if (res.ok) {
+      const data = (await res.json()) as { display_name: string | null; avatar: string | null; email: string | null };
+      setProfile(data);
+    }
+  }
 
   function resetCompose() {
     setComposing(false);
@@ -359,15 +502,19 @@ function DashboardPage({ user }: { user: SessionUser }) {
             </button>
             <button
               className={styles.navBtn}
-              onClick={() => { setShowSettings(true); setDrawerOpen(false); }}
+              onClick={() => void openSettings()}
             >
               <IconSettings /> Settings
             </button>
           </nav>
           <div className={styles.drawerFooter}>
-            <span className={styles.avatar}>{user.username[0]?.toUpperCase()}</span>
+            <span className={styles.avatar} style={{ overflow: "hidden" }}>
+              {profile?.avatar
+                ? <img src={profile.avatar} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+                : (profile?.display_name ?? user.username)[0]?.toUpperCase()}
+            </span>
             <div>
-              <div style={{ fontWeight: 500, fontSize: "0.9rem" }}>{user.username}</div>
+              <div style={{ fontWeight: 500, fontSize: "0.9rem" }}>{profile?.display_name ?? user.username}</div>
               <div style={{ color: "var(--text-secondary)", fontSize: "0.75rem" }}>{user.role}</div>
             </div>
             <a href="/auth/logout" className={styles.logoutBtn} title="Sign out">
@@ -491,19 +638,162 @@ function DashboardPage({ user }: { user: SessionUser }) {
       {/* ── Settings modal ── */}
       {showSettings && (
         <div className={styles.modalOverlay} onClick={() => setShowSettings(false)}>
-          <div className={styles.modal} onClick={(e) => e.stopPropagation()}>
-            <h2 className={styles.modalTitle}>Settings</h2>
-            <div className={styles.settingsUser}>
-              <span className={styles.settingsAvatar}>{user.username[0]?.toUpperCase()}</span>
-              <div>
-                <div className={styles.settingsName}>{user.username}</div>
-                {user.email && <div className={styles.settingsMeta}>{user.email}</div>}
-                <div className={styles.settingsMeta}>Role: {user.role}</div>
-              </div>
+          <div className={styles.settingsModal} onClick={(e) => e.stopPropagation()}>
+            <div className={styles.settingsHeader}>
+              <h2>Settings</h2>
+              <button className={styles.settingsClose} onClick={() => setShowSettings(false)}>
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+              </button>
             </div>
-            <div className={styles.composeActions}>
-              <button className={styles.btnGhost} onClick={() => setShowSettings(false)}>Close</button>
-              <a href="/auth/logout" className={styles.btnDanger}>Sign out</a>
+
+            <div className={styles.settingsBody}>
+
+              {/* Profile */}
+              <div className={styles.settingsSection}>
+                <div className={styles.settingsSectionTitle}>Profile</div>
+                <div className={styles.avatarUploadRow}>
+                  <label className={styles.avatarLarge} title="Click to change photo">
+                    {profile?.avatar
+                      ? <img src={profile.avatar} alt="" />
+                      : (profile?.display_name ?? user.username)[0]?.toUpperCase()}
+                    <input
+                      type="file"
+                      accept="image/*"
+                      style={{ display: "none" }}
+                      onChange={(e) => { const f = e.target.files?.[0]; if (f) void uploadAvatar(f); }}
+                    />
+                  </label>
+                  <div>
+                    <button className={styles.avatarUploadBtn}
+                      onClick={() => { const i = document.querySelector<HTMLInputElement>('input[accept="image/*"]'); i?.click(); }}>
+                      Change photo
+                    </button>
+                    <div className={styles.settingsHint}>Tap avatar or button to upload</div>
+                  </div>
+                </div>
+                <div className={styles.settingsField}>
+                  <label className={styles.settingsLabel}>Display name</label>
+                  <input
+                    className={styles.settingsInput}
+                    placeholder={user.username}
+                    value={settingDisplayName}
+                    onChange={(e) => setSettingDisplayName(e.target.value)}
+                  />
+                </div>
+                <div className={styles.settingsField}>
+                  <label className={styles.settingsLabel}>Email</label>
+                  <input
+                    className={styles.settingsInput}
+                    type="email"
+                    placeholder="you@example.com"
+                    value={settingEmail}
+                    onChange={(e) => setSettingEmail(e.target.value)}
+                  />
+                </div>
+                {settingProfileMsg && (
+                  <p className={`${styles.settingsMsg} ${settingProfileMsg.ok ? styles.settingsMsgOk : styles.settingsMsgErr}`}>
+                    {settingProfileMsg.text}
+                  </p>
+                )}
+                <div className={styles.settingsBtnRow}>
+                  <button className={styles.btnAccent} onClick={() => void saveProfile()}>Save profile</button>
+                </div>
+              </div>
+
+              {/* Appearance */}
+              <div className={styles.settingsSection}>
+                <div className={styles.settingsSectionTitle}>Appearance</div>
+                <div className={styles.themeToggle}>
+                  <button
+                    className={`${styles.themeBtn} ${theme === "dark" ? styles.themeBtnActive : ""}`}
+                    onClick={() => applyTheme("dark")}
+                  >
+                    🌙 Dark
+                  </button>
+                  <button
+                    className={`${styles.themeBtn} ${theme === "light" ? styles.themeBtnActive : ""}`}
+                    onClick={() => applyTheme("light")}
+                  >
+                    ☀️ Light
+                  </button>
+                </div>
+              </div>
+
+              {/* Security */}
+              <div className={styles.settingsSection}>
+                <div className={styles.settingsSectionTitle}>Security</div>
+                <div className={styles.settingsField}>
+                  <label className={styles.settingsLabel}>Current password</label>
+                  <input
+                    className={styles.settingsInput}
+                    type="password"
+                    value={settingCurPw}
+                    onChange={(e) => setSettingCurPw(e.target.value)}
+                  />
+                </div>
+                <div className={styles.settingsField}>
+                  <label className={styles.settingsLabel}>New password</label>
+                  <input
+                    className={styles.settingsInput}
+                    type="password"
+                    value={settingNewPw}
+                    onChange={(e) => setSettingNewPw(e.target.value)}
+                  />
+                </div>
+                {settingPwMsg && (
+                  <p className={`${styles.settingsMsg} ${settingPwMsg.ok ? styles.settingsMsgOk : styles.settingsMsgErr}`}>
+                    {settingPwMsg.text}
+                  </p>
+                )}
+                <div className={styles.settingsBtnRow}>
+                  <button
+                    className={styles.btnAccent}
+                    onClick={() => void savePassword()}
+                    disabled={!settingCurPw || !settingNewPw}
+                  >
+                    Change password
+                  </button>
+                </div>
+              </div>
+
+              {/* Admin settings */}
+              {user.role === "admin" && (
+                <div className={styles.settingsSection}>
+                  <div className={styles.settingsSectionTitle}>Admin — Password policy</div>
+                  <div className={styles.settingsField}>
+                    <label className={styles.settingsLabel}>Minimum password length (0 = no minimum)</label>
+                    <input
+                      className={styles.settingsInput}
+                      type="number"
+                      min={0}
+                      max={128}
+                      value={settingMinPwLen}
+                      onChange={(e) => setSettingMinPwLen(Math.max(0, Math.min(128, parseInt(e.target.value) || 0)))}
+                    />
+                    <span className={styles.settingsHint}>
+                      {settingMinPwLen === 0 ? "No minimum — any length accepted" : `Passwords must be at least ${settingMinPwLen} characters`}
+                    </span>
+                  </div>
+                  {settingAdminMsg && (
+                    <p className={`${styles.settingsMsg} ${settingAdminMsg.ok ? styles.settingsMsgOk : styles.settingsMsgErr}`}>
+                      {settingAdminMsg.text}
+                    </p>
+                  )}
+                  <div className={styles.settingsBtnRow}>
+                    <button className={styles.btnAccent} onClick={() => void saveAdminSettings()}>Save policy</button>
+                  </div>
+                </div>
+              )}
+
+              {/* Account */}
+              <div className={styles.settingsSection}>
+                <div className={styles.settingsSectionTitle}>Account</div>
+                <p className={styles.settingsHint} style={{ marginBottom: "0.75rem" }}>
+                  Signed in as <strong>{user.username}</strong> ({user.role})
+                </p>
+                <a href="/auth/logout" className={styles.btnDanger}>Sign out</a>
+              </div>
+
             </div>
           </div>
         </div>

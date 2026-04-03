@@ -21,6 +21,15 @@ from sqlalchemy.orm import relationship
 from database import Base
 
 
+class AppSetting(Base):
+    """Key-value store for application settings (admin-managed)."""
+
+    __tablename__ = "app_settings"
+
+    key = Column(String(100), primary_key=True)
+    value = Column(Text, nullable=True)
+
+
 def _now() -> datetime:
     return datetime.now(timezone.utc)
 
@@ -39,6 +48,8 @@ class User(Base):
     email = Column(String(255), nullable=True)
     role = Column(String(50), nullable=False, default="viewer")
     password_hash = Column(String(255), nullable=True)
+    display_name = Column(String(255), nullable=True)
+    avatar = Column(Text, nullable=True)  # base64-encoded image
     created_at = Column(DateTime(timezone=True), default=_now, nullable=False)
     last_login = Column(DateTime(timezone=True), default=_now, onupdate=_now, nullable=False)
 

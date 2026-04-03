@@ -49,6 +49,8 @@ export default function Document() {
         <meta property="og:url" content="https://notes.homenook.xyz" />
       </Head>
       <body>
+        {/* Apply saved theme before paint to avoid flash */}
+        <script dangerouslySetInnerHTML={{ __html: `(function(){var t=localStorage.getItem('theme');if(t)document.documentElement.setAttribute('data-theme',t);})()` }} />
         <Main />
         <NextScript />
       </body>
