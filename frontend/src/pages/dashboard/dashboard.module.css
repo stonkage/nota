@@ -284,7 +284,7 @@
   position: relative;
   transition: box-shadow 0.15s;
   margin-bottom: 1rem;
-  cursor: default;
+  cursor: pointer;
 }
 .card:hover { box-shadow: 0 4px 16px rgba(0,0,0,.5); }
 

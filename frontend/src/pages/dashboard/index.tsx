@@ -754,7 +754,7 @@ function NoteCard({
   const bg = CARD_COLORS[item.color] ?? CARD_COLORS.default;
 
   return (
-    <article className={styles.card} style={{ background: bg }}>
+    <article className={styles.card} style={{ background: bg }} onClick={() => canEdit && onEdit(item)}>
       {item.title && <h3 className={styles.cardTitle}>{item.title}</h3>}
       {item.content && <p className={styles.cardContent}>{item.content}</p>}
       {item.item_type === "list" && item.checklist_items.length > 0 && (
