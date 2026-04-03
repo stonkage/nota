@@ -51,6 +51,10 @@ function DashboardPage({ user }: { user: SessionUser }) {
   const [composeType, setComposeType] = useState<"note" | "list">("note");
   const [checklistDraft, setChecklistDraft] = useState<{ text: string; checked: boolean }[]>([{ text: "", checked: false }]);
   const [search, setSearch] = useState("");
+  const [editingItem, setEditingItem] = useState<Item | null>(null);
+  const [editTitle, setEditTitle] = useState("");
+  const [editNote, setEditNote] = useState("");
+  const [editChecklist, setEditChecklist] = useState<{ text: string; checked: boolean }[]>([]);
 
   const canEdit = user.role === "editor" || user.role === "admin";
 
@@ -102,6 +106,37 @@ function DashboardPage({ user }: { user: SessionUser }) {
       const item = (await res.json()) as Item;
       setItems((prev) => [item, ...prev]);
       resetCompose();
+    }
+  }
+
+  function openEdit(item: Item) {
+    setEditingItem(item);
+    setEditTitle(item.title);
+    setEditNote(item.content ?? "");
+    setEditChecklist(item.checklist_items.map((ci) => ({ text: ci.text, checked: ci.checked })));
+  }
+
+  async function saveEdit() {
+    if (!editingItem) return;
+    const body =
+      editingItem.item_type === "list"
+        ? {
+            title: editTitle,
+            checklist_items: editChecklist
+              .filter((ci) => ci.text.trim())
+              .map((ci, i) => ({ text: ci.text, checked: ci.checked, position: i })),
+          }
+        : { title: editTitle, content: editNote };
+
+    const res = await fetch(`/api/items/${editingItem.id}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    if (res.ok) {
+      const updated = (await res.json()) as Item;
+      setItems((prev) => prev.map((i) => (i.id === updated.id ? updated : i)));
+      setEditingItem(null);
     }
   }
 
@@ -274,6 +309,7 @@ function DashboardPage({ user }: { user: SessionUser }) {
                         canEdit={canEdit}
                         onPin={togglePin}
                         onDelete={deleteItem}
+                        onEdit={openEdit}
                       />
                     ))}
                   </div>
@@ -290,6 +326,7 @@ function DashboardPage({ user }: { user: SessionUser }) {
                         canEdit={canEdit}
                         onPin={togglePin}
                         onDelete={deleteItem}
+                        onEdit={openEdit}
                       />
                     ))}
                   </div>
@@ -304,6 +341,65 @@ function DashboardPage({ user }: { user: SessionUser }) {
           )}
         </main>
       </div>
+
+      {/* ── Edit modal ── */}
+      {editingItem && (
+        <div className={styles.modalOverlay} onClick={() => setEditingItem(null)}>
+          <div className={styles.modal} onClick={(e) => e.stopPropagation()}>
+            <input
+              className={styles.titleInput}
+              placeholder="Title"
+              value={editTitle}
+              onChange={(e) => setEditTitle(e.target.value)}
+              autoFocus
+            />
+            {editingItem.item_type === "note" ? (
+              <textarea
+                className={styles.contentInput}
+                placeholder="Note…"
+                value={editNote}
+                onChange={(e) => setEditNote(e.target.value)}
+                rows={5}
+              />
+            ) : (
+              <div className={styles.checklistCompose}>
+                {editChecklist.map((ci, i) => (
+                  <div key={i} className={styles.checklistRow}>
+                    <input
+                      type="checkbox"
+                      checked={ci.checked}
+                      onChange={(e) => setEditChecklist((d) => d.map((x, j) => j === i ? { ...x, checked: e.target.checked } : x))}
+                    />
+                    <input
+                      className={styles.checklistInput}
+                      value={ci.text}
+                      onChange={(e) => setEditChecklist((d) => d.map((x, j) => j === i ? { ...x, text: e.target.value } : x))}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") { e.preventDefault(); setEditChecklist((d) => [...d, { text: "", checked: false }]); }
+                        if (e.key === "Backspace" && !ci.text && editChecklist.length > 1) {
+                          e.preventDefault();
+                          setEditChecklist((d) => d.filter((_, j) => j !== i));
+                        }
+                      }}
+                    />
+                    {editChecklist.length > 1 && (
+                      <button className={styles.checklistRemove} onClick={() => setEditChecklist((d) => d.filter((_, j) => j !== i))}>✕</button>
+                    )}
+                  </div>
+                ))}
+                <button className={styles.btnGhost} style={{ fontSize: "0.8rem", padding: "0.25rem 0.5rem" }}
+                  onClick={() => setEditChecklist((d) => [...d, { text: "", checked: false }])}>
+                  + Add item
+                </button>
+              </div>
+            )}
+            <div className={styles.composeActions}>
+              <button className={styles.btnGhost} onClick={() => setEditingItem(null)}>Cancel</button>
+              <button className={styles.btnAccent} onClick={() => void saveEdit()}>Save</button>
+            </div>
+          </div>
+        </div>
+      )}
     </>
   );
 }
@@ -330,6 +426,14 @@ function IconTrash() {
   );
 }
 
+function IconEdit() {
+  return (
+    <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor">
+      <path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/>
+    </svg>
+  );
+}
+
 function IconLogout() {
   return (
     <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor">
@@ -345,11 +449,13 @@ function NoteCard({
   canEdit,
   onPin,
   onDelete,
+  onEdit,
 }: {
   item: Item;
   canEdit: boolean;
   onPin: (item: Item) => void;
   onDelete: (id: number) => void;
+  onEdit: (item: Item) => void;
 }) {
   const bg = CARD_COLORS[item.color] ?? CARD_COLORS.default;
 
@@ -368,6 +474,13 @@ function NoteCard({
       )}
       {canEdit && (
         <div className={styles.cardActions}>
+          <button
+            className={styles.iconBtn}
+            title="Edit"
+            onClick={(e) => { e.stopPropagation(); onEdit(item); }}
+          >
+            <IconEdit />
+          </button>
           <button
             className={`${styles.iconBtn} ${item.pinned ? styles.iconBtnActive : ""}`}
             title={item.pinned ? "Unpin" : "Pin"}
