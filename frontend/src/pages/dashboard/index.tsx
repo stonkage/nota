@@ -40,17 +40,17 @@ interface Item {
 }
 
 const CARD_COLORS: Record<string, string> = {
-  default: "#2d2e30",
-  red: "#5c2b29",
-  orange: "#614a19",
-  yellow: "#635d19",
-  green: "#1e3a1f",
-  teal: "#1e3a35",
-  blue: "#1a237e",
-  purple: "#3b1f5e",
-  pink: "#5c1f3b",
-  brown: "#4b2c2c",
-  grey: "#3c3f41",
+  default: "var(--card-default)",
+  red:     "var(--card-red)",
+  orange:  "var(--card-orange)",
+  yellow:  "var(--card-yellow)",
+  green:   "var(--card-green)",
+  teal:    "var(--card-teal)",
+  blue:    "var(--card-blue)",
+  purple:  "var(--card-purple)",
+  pink:    "var(--card-pink)",
+  brown:   "var(--card-brown)",
+  grey:    "var(--card-grey)",
 };
 
 // ── Types ─────────────────────────────────────────────────────────────────

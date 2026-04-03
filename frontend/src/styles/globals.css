@@ -17,6 +17,19 @@
   --danger: #f28b82;
   --radius: 8px;
   --shadow: 0 1px 3px rgba(0,0,0,.5), 0 4px 8px rgba(0,0,0,.25);
+
+  /* Card colours — dark theme */
+  --card-default: #2d2e30;
+  --card-red:     #5c2b29;
+  --card-orange:  #614a19;
+  --card-yellow:  #635d19;
+  --card-green:   #1e3a1f;
+  --card-teal:    #1e3a35;
+  --card-blue:    #1a237e;
+  --card-purple:  #3b1f5e;
+  --card-pink:    #5c1f3b;
+  --card-brown:   #4b2c2c;
+  --card-grey:    #3c3f41;
 }
 
 html[data-theme="light"] {
@@ -28,6 +41,19 @@ html[data-theme="light"] {
   --text-secondary: #5f6368;
   --border: #dadce0;
   --shadow: 0 1px 2px rgba(0,0,0,.12), 0 2px 6px rgba(0,0,0,.08);
+
+  /* Card colours — light theme */
+  --card-default: #ffffff;
+  --card-red:     #f28b82;
+  --card-orange:  #fbbc04;
+  --card-yellow:  #fff475;
+  --card-green:   #ccff90;
+  --card-teal:    #a8f0e6;
+  --card-blue:    #aecbfa;
+  --card-purple:  #d7aefb;
+  --card-pink:    #fdcfe8;
+  --card-brown:   #e6c9a8;
+  --card-grey:    #e8eaed;
 }
 
 html, body {
