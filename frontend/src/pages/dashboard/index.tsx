@@ -272,11 +272,6 @@ function DashboardPage({ user }: { user: SessionUser }) {
               className={styles.searchInput}
             />
           </div>
-          <div className={styles.headerRight}>
-            <a href="/auth/logout" className={styles.avatarBtn} title="Sign out">
-              <span className={styles.avatar}>{user.username[0]?.toUpperCase()}</span>
-            </a>
-          </div>
         </header>
 
         {/* ── Drawer overlay ── */}
@@ -340,28 +335,6 @@ function DashboardPage({ user }: { user: SessionUser }) {
 
         {/* ── Main ── */}
         <main className={styles.main}>
-          {/* Filter strip */}
-          <div className={styles.filterStrip}>
-            {(["all", "notes", "lists"] as const).map((f) => (
-              <button
-                key={f}
-                className={`${styles.filterChip} ${activeFilter === f ? styles.filterChipActive : ""}`}
-                onClick={() => setActiveFilter(f)}
-              >
-                {f === "all" ? "All" : f.charAt(0).toUpperCase() + f.slice(1)}
-              </button>
-            ))}
-            {allLabels.map((l) => (
-              <button
-                key={l}
-                className={`${styles.filterChip} ${activeFilter === l ? styles.filterChipActive : ""}`}
-                onClick={() => setActiveFilter(l)}
-              >
-                {l}
-              </button>
-            ))}
-          </div>
-
           {/* Cards */}
           {loading ? (
             <p className={styles.empty}>Loading…</p>
