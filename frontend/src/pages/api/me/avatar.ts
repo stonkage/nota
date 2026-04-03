@@ -5,7 +5,8 @@ import type { SessionData } from "@/lib/auth";
 
 const BACKEND_URL = process.env.BACKEND_URL ?? "http://fastapi-app:8000";
 
-export const config = { api: { bodyParser: { sizeLimit: "4mb" } } };
+// 1 MB raw + ~33% base64 overhead + JSON wrapper → 1.5mb ceiling matches backend limit
+export const config = { api: { bodyParser: { sizeLimit: "1.5mb" } } };
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method !== "POST") return res.status(405).end();

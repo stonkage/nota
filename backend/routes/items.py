@@ -390,8 +390,12 @@ async def remove_share(
     db_user = await _get_db_user(current_user.sub, db)
     item = await _get_item_or_404(item_id, db)
 
-    if current_user.role != Role.admin and item.owner_id != db_user.id and db_user.id != user_id:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not allowed")
+    # Only the item owner or an admin may remove any share.
+    # A shared user may only remove themselves (self-removal from a share).
+    if current_user.role != Role.admin and item.owner_id != db_user.id:
+        if db_user.id != user_id:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not allowed")
+
 
     await db.execute(
         delete(ItemShare).where(ItemShare.item_id == item_id, ItemShare.user_id == user_id)

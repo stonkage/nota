@@ -8,15 +8,16 @@ PUT  /auth/password       — change own password (requires current password)
 
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from passlib.context import CryptContext
 from pydantic import BaseModel, field_validator
 from sqlalchemy import func, select  # noqa: F401 (func used below)
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app_settings import get_all_settings, get_setting_raw
+from app_settings import get_all_settings, get_setting_raw  # noqa: F401
 from auth import JWT_EXPIRY_HOURS, Role, create_access_token, CurrentUser, get_current_user
 from database import get_db
+from main import limiter
 from models import User
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -94,7 +95,9 @@ class AuthResponse(BaseModel):
 # ─── Routes ────────────────────────────────────────────────────────────────
 
 @router.post("/register", response_model=AuthResponse, status_code=status.HTTP_201_CREATED)
+@limiter.limit("5/minute")
 async def register(
+    request: Request,
     body: RegisterRequest,
     db: AsyncSession = Depends(get_db),
 ) -> AuthResponse:
@@ -137,7 +140,9 @@ async def register(
 
 
 @router.post("/login", response_model=AuthResponse)
+@limiter.limit("10/minute")
 async def login(
+    request: Request,
     body: LoginRequest,
     db: AsyncSession = Depends(get_db),
 ) -> AuthResponse:
@@ -174,10 +179,8 @@ async def change_password(
 ) -> None:
     result = await db.execute(select(User).where(User.sub == current_user.sub))
     user = result.scalar_one_or_none()
-    if not user or not user.password_hash:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
-
-    if not pwd_context.verify(body.current_password, user.password_hash):
+    # Use a generic error to avoid revealing whether the account exists
+    if not user or not user.password_hash or not pwd_context.verify(body.current_password, user.password_hash):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Current password is incorrect")
 
     min_len = await _get_min_password_length(db)

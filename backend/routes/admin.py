@@ -14,6 +14,7 @@ from auth import CurrentUser, Role, require_role
 from database import get_db
 from models import AppSetting, Item, User
 from passlib.context import CryptContext
+from routes.auth import _get_min_password_length, _check_password_length
 
 _pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
@@ -170,6 +171,8 @@ async def reset_user_password(
     user = result.scalar_one_or_none()
     if user is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
+    min_len = await _get_min_password_length(db)
+    _check_password_length(body.new_password, min_len)
     user.password_hash = _pwd_context.hash(body.new_password)
     await db.flush()
 

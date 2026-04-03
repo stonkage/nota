@@ -6,6 +6,8 @@ PATCH /me           — update display_name / email
 POST  /me/avatar    — update avatar (base64 image)
 """
 
+import base64
+
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel
 from sqlalchemy import select
@@ -16,6 +18,45 @@ from database import get_db
 from models import User
 
 router = APIRouter(tags=["me"])
+
+# 1 MB decoded limit for avatars
+_MAX_AVATAR_BYTES = 1 * 1024 * 1024
+
+# Magic bytes for allowed formats: PNG, JPEG, GIF, WebP
+_IMAGE_MAGIC: list[bytes] = [
+    b"\x89PNG",      # PNG
+    b"\xff\xd8\xff", # JPEG
+    b"GIF8",         # GIF87a / GIF89a
+    b"RIFF",         # WebP (further verified below)
+]
+
+
+def _validate_avatar(data_url: str) -> None:
+    """Reject SVGs and non-image data; enforce size limit; check magic bytes."""
+    if not data_url.startswith("data:image/"):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid image data")
+    if data_url.startswith("data:image/svg"):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="SVG images are not allowed")
+
+    try:
+        _header, b64 = data_url.split(",", 1)
+    except ValueError:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid image data")
+
+    try:
+        raw = base64.b64decode(b64)
+    except Exception:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid image data")
+
+    if len(raw) > _MAX_AVATAR_BYTES:
+        raise HTTPException(status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, detail="Image too large (max 1 MB)")
+
+    if not any(raw.startswith(magic) for magic in _IMAGE_MAGIC):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Unsupported image format")
+
+    # Extra check: RIFF header must be WebP, not another RIFF variant
+    if raw.startswith(b"RIFF") and raw[8:12] != b"WEBP":
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Unsupported image format")
 
 
 # ─── Schemas ───────────────────────────────────────────────────────────────
@@ -92,8 +133,7 @@ async def update_avatar(
     current_user: CurrentUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> MeResponse:
-    if not body.avatar.startswith("data:image/"):
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid image data")
+    _validate_avatar(body.avatar)
 
     user = await _get_db_user(current_user.sub, db)
     user.avatar = body.avatar

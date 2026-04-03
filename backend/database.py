@@ -2,8 +2,11 @@
 database.py — Async SQLAlchemy engine + session dependency.
 """
 
+import logging
 import os
 from typing import AsyncGenerator
+
+logger = logging.getLogger(__name__)
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.orm import DeclarativeBase
@@ -37,6 +40,7 @@ async def get_db() -> AsyncGenerator[AsyncSession, None]:
             yield session
             await session.commit()
         except Exception:
+            logger.exception("Database session error — rolling back")
             await session.rollback()
             raise
         finally:
