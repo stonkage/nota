@@ -284,7 +284,6 @@ function DashboardPage({ user }: { user: SessionUser }) {
     setDrawerOpen(false);
     setSettingAdminMsg(null);
     setUserMgmtMsg(null);
-    setResetPwUserId(null);
     setResetPwValue("");
     try {
       if (user.role === "admin") {
