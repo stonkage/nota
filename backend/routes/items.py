@@ -107,6 +107,7 @@ async def _get_item_or_404(item_id: int, db: AsyncSession) -> Item:
         .options(
             selectinload(Item.checklist_items),
             selectinload(Item.shares).selectinload(ItemShare.user),
+            selectinload(Item.owner),
         )
     )
     item = result.scalar_one_or_none()
@@ -137,21 +138,32 @@ def _assert_can_edit(item: Item, db_user: User, current_user: CurrentUser) -> No
 
 
 def _build_response(item: Item, db_user_id: int) -> dict:
+    checklist_items = [
+        {"id": ci.id, "text": ci.text, "checked": ci.checked, "position": ci.position}
+        for ci in item.checklist_items
+    ]
     shares = [
-        ShareInfo(
-            user_id=s.user_id,
-            username=s.user.username,
-            display_name=s.user.display_name,
-            can_edit=s.can_edit,
-        )
+        {"user_id": s.user_id, "username": s.user.username, "display_name": s.user.display_name, "can_edit": s.can_edit}
         for s in item.shares
     ]
     return {
-        **{c.key: getattr(item, c.key) for c in item.__table__.columns},
-        "checklist_items": item.checklist_items,
+        "id": item.id,
+        "title": item.title,
+        "content": item.content,
+        "item_type": item.item_type.value,
+        "color": item.color,
+        "pinned": item.pinned,
+        "archived": item.archived,
+        "trashed": item.trashed,
+        "trashed_at": item.trashed_at,
+        "labels": item.labels,
+        "created_at": item.created_at,
+        "updated_at": item.updated_at,
+        "owner_id": item.owner_id,
+        "owner_username": item.owner.username if item.owner else "",
+        "checklist_items": checklist_items,
         "shares": shares,
         "is_shared_with_me": item.owner_id != db_user_id,
-        "owner_username": item.owner.username if item.owner else "",
     }
 
 
@@ -232,7 +244,7 @@ async def create_item(
         ))
 
     await db.flush()
-    await db.refresh(item, ["checklist_items", "shares", "owner"])
+    item = await _get_item_or_404(item.id, db)
     return _build_response(item, db_user.id)
 
 
@@ -273,7 +285,9 @@ async def update_item(
             ))
 
     await db.flush()
-    await db.refresh(item, ["checklist_items", "shares", "owner"])
+
+    # Re-query so all nested relationships (shares.user, owner) are loaded
+    item = await _get_item_or_404(item_id, db)
 
     if (
         item.item_type == ItemType.list
