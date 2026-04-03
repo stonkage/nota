@@ -4,6 +4,19 @@ import { withAuth } from "@/lib/auth";
 import type { SessionUser } from "@/lib/auth";
 import styles from "./dashboard.module.css";
 
+type TextSize = "small" | "medium" | "large";
+const TEXT_SIZE_MAP: Record<TextSize, string> = { small: "14px", medium: "16px", large: "18px" };
+
+function applyTextSize(size: TextSize) {
+  document.documentElement.style.fontSize = TEXT_SIZE_MAP[size];
+  localStorage.setItem("textSize", size);
+}
+
+async function fireConfetti() {
+  const confetti = (await import("canvas-confetti")).default;
+  void confetti({ particleCount: 120, spread: 70, origin: { y: 0.6 } });
+}
+
 /** Animated close: adds `closing` class, waits for animation, then calls `onDone`. */
 function useCloseModal(duration = 200) {
   const [closing, setClosing] = useState(false);
@@ -150,6 +163,8 @@ function DashboardPage({ user }: { user: SessionUser }) {
   const [settingCaseInsensitive, setSettingCaseInsensitive] = useState(true);
   const [settingAdminMsg, setSettingAdminMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [theme, setTheme] = useState<"dark" | "light">("dark");
+  const [confettiEnabled, setConfettiEnabled] = useState(true);
+  const [textSize, setTextSize] = useState<TextSize>("medium");
 
   // Compose modal
   const [composing, setComposing] = useState(false);
@@ -197,13 +212,20 @@ function DashboardPage({ user }: { user: SessionUser }) {
     }).catch(() => { /* ignore */ });
   }, []);
 
-  // Apply saved theme on mount
+  // Apply saved preferences on mount
   useEffect(() => {
-    const saved = (typeof localStorage !== "undefined" && localStorage.getItem("theme")) as "light" | "dark" | null;
-    if (saved === "light" || saved === "dark") {
-      setTheme(saved);
-      document.documentElement.setAttribute("data-theme", saved);
+    const savedTheme = localStorage.getItem("theme") as "light" | "dark" | null;
+    if (savedTheme === "light" || savedTheme === "dark") {
+      setTheme(savedTheme);
+      document.documentElement.setAttribute("data-theme", savedTheme);
     }
+    const savedSize = localStorage.getItem("textSize") as TextSize | null;
+    if (savedSize && savedSize in TEXT_SIZE_MAP) {
+      setTextSize(savedSize);
+      document.documentElement.style.fontSize = TEXT_SIZE_MAP[savedSize];
+    }
+    const savedConfetti = localStorage.getItem("confettiEnabled");
+    if (savedConfetti === "false") setConfettiEnabled(false);
   }, []);
 
   function applyTheme(t: "light" | "dark") {
@@ -615,6 +637,10 @@ function DashboardPage({ user }: { user: SessionUser }) {
     if (res.ok) {
       const updated = (await res.json()) as Item;
       setItems((prev) => prev.map((i) => (i.id === updated.id ? updated : i)));
+      // Fire confetti when all items in the list become checked
+      if (confettiEnabled && updatedChecklist.length > 0 && updatedChecklist.every((ci) => ci.checked)) {
+        void fireConfetti();
+      }
     }
   }
 
@@ -963,9 +989,29 @@ function DashboardPage({ user }: { user: SessionUser }) {
               {/* Appearance */}
               <div className={styles.settingsSection}>
                 <div className={styles.settingsSectionTitle}>Appearance</div>
-                <div className={styles.themeToggle}>
-                  <button className={`${styles.themeBtn} ${theme === "dark" ? styles.themeBtnActive : ""}`} onClick={() => applyTheme("dark")}>🌙 Dark</button>
-                  <button className={`${styles.themeBtn} ${theme === "light" ? styles.themeBtnActive : ""}`} onClick={() => applyTheme("light")}>☀️ Light</button>
+                <div className={styles.settingsField}>
+                  <label className={styles.settingsLabel}>Theme</label>
+                  <div className={styles.themeToggle}>
+                    <button className={`${styles.themeBtn} ${theme === "dark" ? styles.themeBtnActive : ""}`} onClick={() => applyTheme("dark")}>🌙 Dark</button>
+                    <button className={`${styles.themeBtn} ${theme === "light" ? styles.themeBtnActive : ""}`} onClick={() => applyTheme("light")}>☀️ Light</button>
+                  </div>
+                </div>
+                <div className={styles.settingsField}>
+                  <label className={styles.settingsLabel}>Text size</label>
+                  <div className={styles.themeToggle}>
+                    {(["small", "medium", "large"] as TextSize[]).map((s) => (
+                      <button key={s} className={`${styles.themeBtn} ${textSize === s ? styles.themeBtnActive : ""}`}
+                        onClick={() => { setTextSize(s); applyTextSize(s); }}
+                        style={{ textTransform: "capitalize" }}>{s}</button>
+                    ))}
+                  </div>
+                </div>
+                <div className={styles.settingsField}>
+                  <label className={styles.settingsCheckRow}>
+                    <input type="checkbox" checked={confettiEnabled}
+                      onChange={(e) => { setConfettiEnabled(e.target.checked); localStorage.setItem("confettiEnabled", String(e.target.checked)); }} />
+                    <span>Confetti when a list is completed 🎉</span>
+                  </label>
                 </div>
               </div>
 
@@ -1117,81 +1163,85 @@ function DashboardPage({ user }: { user: SessionUser }) {
       {composing && (
         <div className={`${styles.composeOverlay}${composeClose.closing ? ` ${styles.closing}` : ""}`}>
           <div className={styles.composeSheet}>
-            <input
-              className={styles.titleInput}
-              placeholder="Title (optional)"
-              value={newTitle}
-              onChange={(e) => setNewTitle(e.target.value)}
-              autoFocus={composeType !== "image"}
-            />
-            {composeType === "note" ? (
-              <textarea className={styles.contentInput} placeholder="Take a note…" value={newNote}
-                onChange={(e) => setNewNote(e.target.value)} rows={4} />
-            ) : composeType === "list" ? (
-              <div className={styles.checklistCompose}>
-                {checklistDraft.map((ci, i) => (
-                  <div key={i} className={styles.checklistRow}>
-                    <input type="checkbox" checked={ci.checked}
-                      onChange={(e) => setChecklistDraft((d) => d.map((x, j) => j === i ? { ...x, checked: e.target.checked } : x))} />
-                    <input className={styles.checklistInput} placeholder="List item" value={ci.text}
-                      onChange={(e) => setChecklistDraft((d) => d.map((x, j) => j === i ? { ...x, text: e.target.value } : x))}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter") { e.preventDefault(); setChecklistDraft((d) => [...d, { text: "", checked: false }]); }
-                        if (e.key === "Backspace" && !ci.text && checklistDraft.length > 1) { e.preventDefault(); setChecklistDraft((d) => d.filter((_, j) => j !== i)); }
-                      }}
-                      autoFocus={i === checklistDraft.length - 1 && i > 0} />
-                    {checklistDraft.length > 1 && (
-                      <button className={styles.checklistRemove} onClick={() => setChecklistDraft((d) => d.filter((_, j) => j !== i))}>✕</button>
-                    )}
-                  </div>
-                ))}
-                <button className={styles.btnGhost} style={{ fontSize: "0.8rem", padding: "0.25rem 0.5rem" }}
-                  onClick={() => setChecklistDraft((d) => [...d, { text: "", checked: false }])}>+ Add item</button>
-              </div>
-            ) : (
-              <div className={styles.imageUploadArea}>
-                {newNote ? (
-                  <div className={styles.imagePreviewWrap}>
-                    <img src={newNote} alt="Preview" className={styles.imagePreview} />
-                    <button className={styles.imageRemoveBtn} onClick={() => setNewNote("")}>✕</button>
-                  </div>
-                ) : (
-                  <label className={styles.imageDropZone}>
-                    <svg viewBox="0 0 24 24" width="40" height="40" fill="currentColor" style={{ opacity: 0.4 }}>
-                      <path d="M21 19V5c0-1.1-.9-2-2-2H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2zM8.5 13.5l2.5 3.01L14.5 12l4.5 6H5l3.5-4.5z"/>
-                    </svg>
-                    <span>Tap to choose a photo</span>
-                    <input type="file" accept="image/*" style={{ display: "none" }}
-                      onChange={(e) => { const f = e.target.files?.[0]; if (f) void pickImageForCompose(f); }} />
-                  </label>
-                )}
-              </div>
-            )}
-            <div className={styles.labelRow}>
-              {composeLabels.map((l) => (
-                <span key={l} className={styles.labelChip}>
-                  {l}
-                  <button onClick={() => setComposeLabels((p) => p.filter((x) => x !== l))}>✕</button>
-                </span>
-              ))}
-              <div className={styles.labelInputRow}>
-                <input
-                  className={styles.labelInput}
-                  placeholder="Add label…"
-                  value={composeLabelInput}
-                  onChange={(e) => setComposeLabelInput(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") { e.preventDefault(); addComposeLabel(); }
-                  }}
-                />
-                {composeLabelInput.trim() && (
-                  <button className={styles.labelAddBtn} onClick={addComposeLabel}>+</button>
-                )}
-              </div>
+            <div className={styles.composeBody}>
+              <input
+                className={styles.titleInput}
+                placeholder="Title (optional)"
+                value={newTitle}
+                onChange={(e) => setNewTitle(e.target.value)}
+                autoFocus={composeType !== "image"}
+              />
+              {composeType === "note" ? (
+                <textarea className={styles.contentInput} placeholder="Take a note…" value={newNote}
+                  onChange={(e) => setNewNote(e.target.value)} rows={4} />
+              ) : composeType === "list" ? (
+                <div className={styles.checklistCompose}>
+                  {checklistDraft.map((ci, i) => (
+                    <div key={i} className={styles.checklistRow}>
+                      <input type="checkbox" checked={ci.checked}
+                        onChange={(e) => setChecklistDraft((d) => d.map((x, j) => j === i ? { ...x, checked: e.target.checked } : x))} />
+                      <input className={styles.checklistInput} placeholder="List item" value={ci.text}
+                        onChange={(e) => setChecklistDraft((d) => d.map((x, j) => j === i ? { ...x, text: e.target.value } : x))}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") { e.preventDefault(); setChecklistDraft((d) => [...d, { text: "", checked: false }]); }
+                          if (e.key === "Backspace" && !ci.text && checklistDraft.length > 1) { e.preventDefault(); setChecklistDraft((d) => d.filter((_, j) => j !== i)); }
+                        }}
+                        autoFocus={i === checklistDraft.length - 1 && i > 0} />
+                      {checklistDraft.length > 1 && (
+                        <button className={styles.checklistRemove} onClick={() => setChecklistDraft((d) => d.filter((_, j) => j !== i))}>✕</button>
+                      )}
+                    </div>
+                  ))}
+                  <button className={styles.btnGhost} style={{ fontSize: "0.8rem", padding: "0.25rem 0.5rem" }}
+                    onClick={() => setChecklistDraft((d) => [...d, { text: "", checked: false }])}>+ Add item</button>
+                </div>
+              ) : (
+                <div className={styles.imageUploadArea}>
+                  {newNote ? (
+                    <div className={styles.imagePreviewWrap}>
+                      <img src={newNote} alt="Preview" className={styles.imagePreview} />
+                      <button className={styles.imageRemoveBtn} onClick={() => setNewNote("")}>✕</button>
+                    </div>
+                  ) : (
+                    <label className={styles.imageDropZone}>
+                      <svg viewBox="0 0 24 24" width="40" height="40" fill="currentColor" style={{ opacity: 0.4 }}>
+                        <path d="M21 19V5c0-1.1-.9-2-2-2H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2zM8.5 13.5l2.5 3.01L14.5 12l4.5 6H5l3.5-4.5z"/>
+                      </svg>
+                      <span>Tap to choose a photo</span>
+                      <input type="file" accept="image/*" style={{ display: "none" }}
+                        onChange={(e) => { const f = e.target.files?.[0]; if (f) void pickImageForCompose(f); }} />
+                    </label>
+                  )}
+                </div>
+              )}
             </div>
-            <div className={styles.composeActions}>
-              <button className={styles.btnGhost} onClick={resetCompose}>Close</button>
-              <button className={styles.btnAccent} onClick={() => void createItem()}>Save</button>
+            <div className={styles.composeFooter}>
+              <div className={styles.labelRow}>
+                {composeLabels.map((l) => (
+                  <span key={l} className={styles.labelChip}>
+                    {l}
+                    <button onClick={() => setComposeLabels((p) => p.filter((x) => x !== l))}>✕</button>
+                  </span>
+                ))}
+                <div className={styles.labelInputRow}>
+                  <input
+                    className={styles.labelInput}
+                    placeholder="Add label…"
+                    value={composeLabelInput}
+                    onChange={(e) => setComposeLabelInput(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") { e.preventDefault(); addComposeLabel(); }
+                    }}
+                  />
+                  {composeLabelInput.trim() && (
+                    <button className={styles.labelAddBtn} onClick={addComposeLabel}>+</button>
+                  )}
+                </div>
+              </div>
+              <div className={styles.composeActions}>
+                <button className={styles.btnGhost} onClick={resetCompose}>Close</button>
+                <button className={styles.btnAccent} onClick={() => void createItem()}>Save</button>
+              </div>
             </div>
           </div>
         </div>
@@ -1201,132 +1251,136 @@ function DashboardPage({ user }: { user: SessionUser }) {
       {editingItem && (
         <div className={`${styles.composeOverlay}${editClose.closing ? ` ${styles.closing}` : ""}`}>
           <div className={styles.composeSheet}>
-            <input
-              className={styles.titleInput}
-              placeholder="Title"
-              value={editTitle}
-              onChange={(e) => setEditTitle(e.target.value)}
-              autoFocus
-            />
-            {editingItem.item_type === "note" ? (
-              <textarea
-                className={styles.contentInput}
-                placeholder="Note…"
-                value={editNote}
-                onChange={(e) => setEditNote(e.target.value)}
-                rows={5}
+            <div className={styles.composeBody}>
+              <input
+                className={styles.titleInput}
+                placeholder="Title"
+                value={editTitle}
+                onChange={(e) => setEditTitle(e.target.value)}
+                autoFocus
               />
-            ) : (
-              <div className={styles.checklistCompose}>
-                {editChecklist.map((ci, i) => (
-                  <div key={i} className={styles.checklistRow}>
-                    <input
-                      type="checkbox"
-                      checked={ci.checked}
-                      onChange={(e) =>
-                        setEditChecklist((d) =>
-                          d.map((x, j) => (j === i ? { ...x, checked: e.target.checked } : x))
-                        )
-                      }
-                    />
-                    <input
-                      className={styles.checklistInput}
-                      value={ci.text}
-                      onChange={(e) =>
-                        setEditChecklist((d) =>
-                          d.map((x, j) => (j === i ? { ...x, text: e.target.value } : x))
-                        )
-                      }
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter") {
-                          e.preventDefault();
-                          setEditChecklist((d) => [...d, { text: "", checked: false }]);
-                        }
-                        if (e.key === "Backspace" && !ci.text && editChecklist.length > 1) {
-                          e.preventDefault();
-                          setEditChecklist((d) => d.filter((_, j) => j !== i));
-                        }
-                      }}
-                    />
-                    {editChecklist.length > 1 && (
-                      <button
-                        className={styles.checklistRemove}
-                        onClick={() => setEditChecklist((d) => d.filter((_, j) => j !== i))}
-                      >
-                        ✕
-                      </button>
-                    )}
-                  </div>
-                ))}
-                <button
-                  className={styles.btnGhost}
-                  style={{ fontSize: "0.8rem", padding: "0.25rem 0.5rem" }}
-                  onClick={() => setEditChecklist((d) => [...d, { text: "", checked: false }])}
-                >
-                  + Add item
-                </button>
-              </div>
-            )}
-            <div className={styles.labelRow}>
-              {editLabels.map((l) => (
-                <span key={l} className={styles.labelChip}>
-                  {l}
-                  <button onClick={() => setEditLabels((p) => p.filter((x) => x !== l))}>✕</button>
-                </span>
-              ))}
-              <div className={styles.labelInputRow}>
-                <input
-                  className={styles.labelInput}
-                  placeholder="Add label…"
-                  value={editLabelInput}
-                  onChange={(e) => setEditLabelInput(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") { e.preventDefault(); addEditLabel(); }
-                  }}
+              {editingItem.item_type === "note" ? (
+                <textarea
+                  className={styles.contentInput}
+                  placeholder="Note…"
+                  value={editNote}
+                  onChange={(e) => setEditNote(e.target.value)}
+                  rows={5}
                 />
-                {editLabelInput.trim() && (
-                  <button className={styles.labelAddBtn} onClick={addEditLabel}>+</button>
-                )}
-              </div>
-            </div>
-            {/* Share */}
-            {editingItem && !editingItem.is_shared_with_me && (
-              <div className={styles.shareSection}>
-                <div className={styles.shareSectionTitle}>Shared with</div>
-                {(editingItem.shares ?? []).length > 0 && (
-                  <div className={styles.shareList}>
-                    {editingItem.shares.map((s) => (
-                      <div key={s.user_id} className={styles.shareRow}>
-                        <span className={styles.shareAvatar}>{(s.display_name ?? s.username)[0]?.toUpperCase()}</span>
-                        <span className={styles.shareUsername}>{s.display_name ?? s.username}</span>
-                        <span className={styles.shareRole}>{s.can_edit ? "Can edit" : "View only"}</span>
-                        <button className={styles.iconBtn} title="Remove" onClick={() => void unshareItem(editingItem.id, s.user_id)}>
-                          <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+              ) : (
+                <div className={styles.checklistCompose}>
+                  {editChecklist.map((ci, i) => (
+                    <div key={i} className={styles.checklistRow}>
+                      <input
+                        type="checkbox"
+                        checked={ci.checked}
+                        onChange={(e) =>
+                          setEditChecklist((d) =>
+                            d.map((x, j) => (j === i ? { ...x, checked: e.target.checked } : x))
+                          )
+                        }
+                      />
+                      <input
+                        className={styles.checklistInput}
+                        value={ci.text}
+                        onChange={(e) =>
+                          setEditChecklist((d) =>
+                            d.map((x, j) => (j === i ? { ...x, text: e.target.value } : x))
+                          )
+                        }
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            e.preventDefault();
+                            setEditChecklist((d) => [...d, { text: "", checked: false }]);
+                          }
+                          if (e.key === "Backspace" && !ci.text && editChecklist.length > 1) {
+                            e.preventDefault();
+                            setEditChecklist((d) => d.filter((_, j) => j !== i));
+                          }
+                        }}
+                      />
+                      {editChecklist.length > 1 && (
+                        <button
+                          className={styles.checklistRemove}
+                          onClick={() => setEditChecklist((d) => d.filter((_, j) => j !== i))}
+                        >
+                          ✕
                         </button>
-                      </div>
-                    ))}
-                  </div>
-                )}
-                <div className={styles.shareInputRow}>
-                  <input className={styles.shareInput} placeholder="Username to share with…"
-                    value={shareInput} onChange={(e) => setShareInput(e.target.value)}
-                    onKeyDown={(e) => { if (e.key === "Enter" && shareInput.trim()) { e.preventDefault(); void shareItem(editingItem.id, shareInput); }}} />
-                  <button className={styles.btnAccent} style={{ fontSize: "0.8rem" }}
-                    disabled={!shareInput.trim()} onClick={() => void shareItem(editingItem.id, shareInput)}>
-                    Share
+                      )}
+                    </div>
+                  ))}
+                  <button
+                    className={styles.btnGhost}
+                    style={{ fontSize: "0.8rem", padding: "0.25rem 0.5rem" }}
+                    onClick={() => setEditChecklist((d) => [...d, { text: "", checked: false }])}
+                  >
+                    + Add item
                   </button>
                 </div>
-                {shareMsg && (
-                  <p className={`${styles.settingsMsg} ${shareMsg.ok ? styles.settingsMsgOk : styles.settingsMsgErr}`}>{shareMsg.text}</p>
-                )}
+              )}
+            </div>
+            <div className={styles.composeFooter}>
+              <div className={styles.labelRow}>
+                {editLabels.map((l) => (
+                  <span key={l} className={styles.labelChip}>
+                    {l}
+                    <button onClick={() => setEditLabels((p) => p.filter((x) => x !== l))}>✕</button>
+                  </span>
+                ))}
+                <div className={styles.labelInputRow}>
+                  <input
+                    className={styles.labelInput}
+                    placeholder="Add label…"
+                    value={editLabelInput}
+                    onChange={(e) => setEditLabelInput(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") { e.preventDefault(); addEditLabel(); }
+                    }}
+                  />
+                  {editLabelInput.trim() && (
+                    <button className={styles.labelAddBtn} onClick={addEditLabel}>+</button>
+                  )}
+                </div>
               </div>
-            )}
-            {editingItem?.is_shared_with_me && (
-              <p className={styles.sharedBadge}>Shared by {editingItem.owner_username}</p>
-            )}
-            <div className={styles.composeActions}>
-              <button className={styles.btnGhost} onClick={() => editClose.close(() => setEditingItem(null))}>Cancel</button>
-              <button className={styles.btnAccent} onClick={() => void saveEdit()}>Save</button>
+              {/* Share */}
+              {editingItem && !editingItem.is_shared_with_me && (
+                <div className={styles.shareSection}>
+                  <div className={styles.shareSectionTitle}>Shared with</div>
+                  {(editingItem.shares ?? []).length > 0 && (
+                    <div className={styles.shareList}>
+                      {editingItem.shares.map((s) => (
+                        <div key={s.user_id} className={styles.shareRow}>
+                          <span className={styles.shareAvatar}>{(s.display_name ?? s.username)[0]?.toUpperCase()}</span>
+                          <span className={styles.shareUsername}>{s.display_name ?? s.username}</span>
+                          <span className={styles.shareRole}>{s.can_edit ? "Can edit" : "View only"}</span>
+                          <button className={styles.iconBtn} title="Remove" onClick={() => void unshareItem(editingItem.id, s.user_id)}>
+                            <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  <div className={styles.shareInputRow}>
+                    <input className={styles.shareInput} placeholder="Username to share with…"
+                      value={shareInput} onChange={(e) => setShareInput(e.target.value)}
+                      onKeyDown={(e) => { if (e.key === "Enter" && shareInput.trim()) { e.preventDefault(); void shareItem(editingItem.id, shareInput); }}} />
+                    <button className={styles.btnAccent} style={{ fontSize: "0.8rem" }}
+                      disabled={!shareInput.trim()} onClick={() => void shareItem(editingItem.id, shareInput)}>
+                      Share
+                    </button>
+                  </div>
+                  {shareMsg && (
+                    <p className={`${styles.settingsMsg} ${shareMsg.ok ? styles.settingsMsgOk : styles.settingsMsgErr}`}>{shareMsg.text}</p>
+                  )}
+                </div>
+              )}
+              {editingItem?.is_shared_with_me && (
+                <p className={styles.sharedBadge}>Shared by {editingItem.owner_username}</p>
+              )}
+              <div className={styles.composeActions}>
+                <button className={styles.btnGhost} onClick={() => editClose.close(() => setEditingItem(null))}>Cancel</button>
+                <button className={styles.btnAccent} onClick={() => void saveEdit()}>Save</button>
+              </div>
             </div>
           </div>
         </div>
