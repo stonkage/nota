@@ -124,7 +124,8 @@ function DashboardPage({ user }: { user: SessionUser }) {
       body: JSON.stringify(body),
     });
     if (res.ok) {
-      setItems((prev) => [(await res.json()) as Item, ...prev]);
+      const item = (await res.json()) as Item;
+      setItems((prev) => [item, ...prev]);
       resetCompose();
     }
   }
