@@ -46,39 +46,41 @@ const CARD_COLORS: Record<string, string> = {
 function DashboardPage({ user }: { user: SessionUser }) {
   const [items, setItems] = useState<Item[]>([]);
   const [loading, setLoading] = useState(true);
-  const [newNote, setNewNote] = useState("");
-  const [newTitle, setNewTitle] = useState("");
-  const [composing, setComposing] = useState(false);
-  const [composeType, setComposeType] = useState<"note" | "list">("note");
-  const [checklistDraft, setChecklistDraft] = useState<{ text: string; checked: boolean }[]>([{ text: "", checked: false }]);
   const [search, setSearch] = useState("");
   const [activeFilter, setActiveFilter] = useState<"all" | "notes" | "lists" | string>("all");
+  const [drawerOpen, setDrawerOpen] = useState(false);
+
+  // Compose modal
+  const [composing, setComposing] = useState(false);
+  const [composeType, setComposeType] = useState<"note" | "list">("note");
+  const [newTitle, setNewTitle] = useState("");
+  const [newNote, setNewNote] = useState("");
+  const [checklistDraft, setChecklistDraft] = useState<{ text: string; checked: boolean }[]>([
+    { text: "", checked: false },
+  ]);
+  const [composeLabels, setComposeLabels] = useState<string[]>([]);
+  const [composeLabelInput, setComposeLabelInput] = useState("");
+
+  // Edit modal
   const [editingItem, setEditingItem] = useState<Item | null>(null);
   const [editTitle, setEditTitle] = useState("");
   const [editNote, setEditNote] = useState("");
   const [editChecklist, setEditChecklist] = useState<{ text: string; checked: boolean }[]>([]);
   const [editLabels, setEditLabels] = useState<string[]>([]);
   const [editLabelInput, setEditLabelInput] = useState("");
-  const [composeLabelInput, setComposeLabelInput] = useState("");
-  const [composeLabels, setComposeLabels] = useState<string[]>([]);
 
   const canEdit = user.role === "editor" || user.role === "admin";
 
   const fetchItems = useCallback(async () => {
     try {
       const res = await fetch("/api/items");
-      if (res.ok) {
-        const data = (await res.json()) as Item[];
-        setItems(data);
-      }
+      if (res.ok) setItems((await res.json()) as Item[]);
     } finally {
       setLoading(false);
     }
   }, []);
 
-  useEffect(() => {
-    void fetchItems();
-  }, [fetchItems]);
+  useEffect(() => { void fetchItems(); }, [fetchItems]);
 
   function resetCompose() {
     setComposing(false);
@@ -90,21 +92,31 @@ function DashboardPage({ user }: { user: SessionUser }) {
     setComposeLabelInput("");
   }
 
+  function openCompose(type: "note" | "list") {
+    setComposeType(type);
+    setComposing(true);
+  }
+
   async function createItem() {
     const body =
       composeType === "list"
         ? {
             title: newTitle,
             item_type: "list" as const,
+            labels: composeLabels,
             checklist_items: checklistDraft
               .filter((ci) => ci.text.trim())
               .map((ci, i) => ({ text: ci.text, checked: ci.checked, position: i })),
           }
-        : { title: newTitle, content: newNote, item_type: "note" as const };
-    (body as Record<string, unknown>).labels = composeLabels;
+        : { title: newTitle, content: newNote, item_type: "note" as const, labels: composeLabels };
 
     if (composeType === "note" && !newNote.trim() && !newTitle.trim()) return;
-    if (composeType === "list" && !(body as { checklist_items: unknown[] }).checklist_items.length && !newTitle.trim()) return;
+    if (
+      composeType === "list" &&
+      !(body as { checklist_items: unknown[] }).checklist_items.length &&
+      !newTitle.trim()
+    )
+      return;
 
     const res = await fetch("/api/items", {
       method: "POST",
@@ -112,8 +124,7 @@ function DashboardPage({ user }: { user: SessionUser }) {
       body: JSON.stringify(body),
     });
     if (res.ok) {
-      const item = (await res.json()) as Item;
-      setItems((prev) => [item, ...prev]);
+      setItems((prev) => [(await res.json()) as Item, ...prev]);
       resetCompose();
     }
   }
@@ -145,12 +156,12 @@ function DashboardPage({ user }: { user: SessionUser }) {
       editingItem.item_type === "list"
         ? {
             title: editTitle,
+            labels: editLabels,
             checklist_items: editChecklist
               .filter((ci) => ci.text.trim())
               .map((ci, i) => ({ text: ci.text, checked: ci.checked, position: i })),
           }
-        : { title: editTitle, content: editNote };
-    (body as Record<string, unknown>).labels = editLabels;
+        : { title: editTitle, content: editNote, labels: editLabels };
 
     const res = await fetch(`/api/items/${editingItem.id}`, {
       method: "PUT",
@@ -178,8 +189,27 @@ function DashboardPage({ user }: { user: SessionUser }) {
 
   async function deleteItem(id: number) {
     const res = await fetch(`/api/items/${id}`, { method: "DELETE" });
-    if (res.status === 204) {
-      setItems((prev) => prev.filter((i) => i.id !== id));
+    if (res.status === 204) setItems((prev) => prev.filter((i) => i.id !== id));
+  }
+
+  async function toggleChecklistItem(item: Item, index: number) {
+    const updatedChecklist = item.checklist_items.map((ci, i) =>
+      i === index ? { ...ci, checked: !ci.checked } : ci
+    );
+    const res = await fetch(`/api/items/${item.id}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        checklist_items: updatedChecklist.map((ci, i) => ({
+          text: ci.text,
+          checked: ci.checked,
+          position: i,
+        })),
+      }),
+    });
+    if (res.ok) {
+      const updated = (await res.json()) as Item;
+      setItems((prev) => prev.map((i) => (i.id === updated.id ? updated : i)));
     }
   }
 
@@ -189,194 +219,154 @@ function DashboardPage({ user }: { user: SessionUser }) {
     if (i.archived) return false;
     if (activeFilter === "notes" && i.item_type !== "note") return false;
     if (activeFilter === "lists" && i.item_type !== "list") return false;
-    if (activeFilter !== "all" && activeFilter !== "notes" && activeFilter !== "lists") {
-      if (!(i.labels ?? []).includes(activeFilter)) return false;
-    }
+    if (
+      activeFilter !== "all" &&
+      activeFilter !== "notes" &&
+      activeFilter !== "lists" &&
+      !(i.labels ?? []).includes(activeFilter)
+    )
+      return false;
     if (search) {
       const q = search.toLowerCase();
       return i.title.toLowerCase().includes(q) || (i.content ?? "").toLowerCase().includes(q);
     }
     return true;
   });
+
   const pinned = filtered.filter((i) => i.pinned);
   const others = filtered.filter((i) => !i.pinned);
+
+  function handleFilterClick(f: string) {
+    setActiveFilter(f);
+    setDrawerOpen(false);
+  }
 
   return (
     <>
       <Head>
-        <title>Dashboard — KeepClone</title>
+        <title>KeepClone</title>
       </Head>
 
-      <div className={styles.layout}>
-        {/* ── Sidebar ── */}
-        <aside className={styles.sidebar}>
-          <div className={styles.logo}>
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="var(--accent)">
+      <div className={styles.appLayout}>
+        {/* ── Header ── */}
+        <header className={styles.header}>
+          <button className={styles.hamburger} onClick={() => setDrawerOpen(true)} aria-label="Open menu">
+            <IconMenu />
+          </button>
+          <div className={styles.headerBrand}>
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="var(--accent)">
+              <path d="M9 21c0 .55.45 1 1 1h4c.55 0 1-.45 1-1v-1H9v1zm3-19C8.14 2 5 5.14 5 9c0 2.38 1.19 4.47 3 5.74V17c0 .55.45 1 1 1h6c.55 0 1-.45 1-1v-2.26c1.81-1.27 3-3.36 3-5.74 0-3.86-3.14-7-7-7z" />
+            </svg>
+            <span>KeepClone</span>
+          </div>
+          <div className={styles.searchWrapper}>
+            <span className={styles.searchIcon}><IconSearch /></span>
+            <input
+              type="search"
+              placeholder="Search"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              className={styles.searchInput}
+            />
+          </div>
+          <div className={styles.headerRight}>
+            <a href="/auth/logout" className={styles.avatarBtn} title="Sign out">
+              <span className={styles.avatar}>{user.username[0]?.toUpperCase()}</span>
+            </a>
+          </div>
+        </header>
+
+        {/* ── Drawer overlay ── */}
+        {drawerOpen && (
+          <div className={styles.drawerOverlay} onClick={() => setDrawerOpen(false)} />
+        )}
+
+        {/* ── Drawer ── */}
+        <aside className={`${styles.drawer} ${drawerOpen ? styles.drawerOpen : ""}`}>
+          <div className={styles.drawerHeader}>
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="var(--accent)">
               <path d="M9 21c0 .55.45 1 1 1h4c.55 0 1-.45 1-1v-1H9v1zm3-19C8.14 2 5 5.14 5 9c0 2.38 1.19 4.47 3 5.74V17c0 .55.45 1 1 1h6c.55 0 1-.45 1-1v-2.26c1.81-1.27 3-3.36 3-5.74 0-3.86-3.14-7-7-7z" />
             </svg>
             <span>KeepClone</span>
           </div>
           <nav>
-            <button className={`${styles.navBtn} ${activeFilter === "all" ? styles.navActive : ""}`} onClick={() => setActiveFilter("all")}>All notes</button>
-            <button className={`${styles.navBtn} ${activeFilter === "notes" ? styles.navActive : ""}`} onClick={() => setActiveFilter("notes")}>Notes</button>
-            <button className={`${styles.navBtn} ${activeFilter === "lists" ? styles.navActive : ""}`} onClick={() => setActiveFilter("lists")}>Lists</button>
+            <button
+              className={`${styles.navBtn} ${activeFilter === "all" ? styles.navActive : ""}`}
+              onClick={() => handleFilterClick("all")}
+            >
+              <IconNotes /> Notes
+            </button>
+            <button
+              className={`${styles.navBtn} ${activeFilter === "notes" ? styles.navActive : ""}`}
+              onClick={() => handleFilterClick("notes")}
+            >
+              <IconNote /> Text notes
+            </button>
+            <button
+              className={`${styles.navBtn} ${activeFilter === "lists" ? styles.navActive : ""}`}
+              onClick={() => handleFilterClick("lists")}
+            >
+              <IconList /> Lists
+            </button>
             {allLabels.length > 0 && (
               <>
                 <div className={styles.navDivider}>Labels</div>
                 {allLabels.map((l) => (
-                  <button key={l} className={`${styles.navBtn} ${activeFilter === l ? styles.navActive : ""}`} onClick={() => setActiveFilter(l)}>
+                  <button
+                    key={l}
+                    className={`${styles.navBtn} ${activeFilter === l ? styles.navActive : ""}`}
+                    onClick={() => handleFilterClick(l)}
+                  >
                     <IconLabel /> {l}
                   </button>
                 ))}
               </>
             )}
           </nav>
-          <div className={styles.sidebarUser}>
+          <div className={styles.drawerFooter}>
             <span className={styles.avatar}>{user.username[0]?.toUpperCase()}</span>
             <div>
-              <div style={{ fontWeight: 500 }}>{user.username}</div>
+              <div style={{ fontWeight: 500, fontSize: "0.9rem" }}>{user.username}</div>
               <div style={{ color: "var(--text-secondary)", fontSize: "0.75rem" }}>{user.role}</div>
             </div>
-            <a href="/auth/logout" className={styles.logout} title="Sign out"><IconLogout /></a>
+            <a href="/auth/logout" className={styles.logoutBtn} title="Sign out">
+              <IconLogout />
+            </a>
           </div>
         </aside>
 
         {/* ── Main ── */}
         <main className={styles.main}>
-          {/* Search */}
-          <div className={styles.searchBar}>
-            <input
-              type="search"
-              placeholder="Search notes…"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className={styles.searchInput}
-            />
-          </div>
-
-          {/* Filter strip (visible on mobile where sidebar nav is hidden) */}
+          {/* Filter strip */}
           <div className={styles.filterStrip}>
             {(["all", "notes", "lists"] as const).map((f) => (
-              <button key={f} className={`${styles.filterChip} ${activeFilter === f ? styles.filterChipActive : ""}`} onClick={() => setActiveFilter(f)}>
+              <button
+                key={f}
+                className={`${styles.filterChip} ${activeFilter === f ? styles.filterChipActive : ""}`}
+                onClick={() => setActiveFilter(f)}
+              >
                 {f === "all" ? "All" : f.charAt(0).toUpperCase() + f.slice(1)}
               </button>
             ))}
             {allLabels.map((l) => (
-              <button key={l} className={`${styles.filterChip} ${activeFilter === l ? styles.filterChipActive : ""}`} onClick={() => setActiveFilter(l)}>
+              <button
+                key={l}
+                className={`${styles.filterChip} ${activeFilter === l ? styles.filterChipActive : ""}`}
+                onClick={() => setActiveFilter(l)}
+              >
                 {l}
               </button>
             ))}
           </div>
 
-          {/* Compose */}
-          {canEdit && (
-            <div className={styles.compose}>
-              {composing ? (
-                <>
-                  <input
-                    className={styles.titleInput}
-                    placeholder="Title"
-                    value={newTitle}
-                    onChange={(e) => setNewTitle(e.target.value)}
-                    autoFocus
-                  />
-                  {/* Type toggle */}
-                  <div className={styles.typeTabs}>
-                    <button
-                      className={composeType === "note" ? styles.typeTabActive : styles.typeTab}
-                      onClick={() => setComposeType("note")}
-                    >Note</button>
-                    <button
-                      className={composeType === "list" ? styles.typeTabActive : styles.typeTab}
-                      onClick={() => setComposeType("list")}
-                    >List</button>
-                  </div>
-                  {composeType === "note" ? (
-                    <textarea
-                      className={styles.contentInput}
-                      placeholder="Take a note…"
-                      value={newNote}
-                      onChange={(e) => setNewNote(e.target.value)}
-                      rows={3}
-                    />
-                  ) : (
-                    <div className={styles.checklistCompose}>
-                      {checklistDraft.map((ci, i) => (
-                        <div key={i} className={styles.checklistRow}>
-                          <input
-                            type="checkbox"
-                            checked={ci.checked}
-                            onChange={(e) => setChecklistDraft((d) => d.map((x, j) => j === i ? { ...x, checked: e.target.checked } : x))}
-                          />
-                          <input
-                            className={styles.checklistInput}
-                            placeholder="List item"
-                            value={ci.text}
-                            onChange={(e) => setChecklistDraft((d) => d.map((x, j) => j === i ? { ...x, text: e.target.value } : x))}
-                            onKeyDown={(e) => {
-                              if (e.key === "Enter") { e.preventDefault(); setChecklistDraft((d) => [...d, { text: "", checked: false }]); }
-                              if (e.key === "Backspace" && !ci.text && checklistDraft.length > 1) {
-                                e.preventDefault();
-                                setChecklistDraft((d) => d.filter((_, j) => j !== i));
-                              }
-                            }}
-                            autoFocus={i === checklistDraft.length - 1 && i > 0}
-                          />
-                          {checklistDraft.length > 1 && (
-                            <button className={styles.checklistRemove} onClick={() => setChecklistDraft((d) => d.filter((_, j) => j !== i))}>✕</button>
-                          )}
-                        </div>
-                      ))}
-                      <button className={styles.btnGhost} style={{ fontSize: "0.8rem", padding: "0.25rem 0.5rem" }}
-                        onClick={() => setChecklistDraft((d) => [...d, { text: "", checked: false }])}>
-                        + Add item
-                      </button>
-                    </div>
-                  )}
-                  <div className={styles.labelRow}>
-                    {composeLabels.map((l) => (
-                      <span key={l} className={styles.labelChip}>{l}<button onClick={() => setComposeLabels((p) => p.filter((x) => x !== l))}>✕</button></span>
-                    ))}
-                    <div className={styles.labelInputRow}>
-                      <input
-                        className={styles.labelInput}
-                        placeholder="Add label…"
-                        value={composeLabelInput}
-                        onChange={(e) => setComposeLabelInput(e.target.value)}
-                        onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addComposeLabel(); } }}
-                      />
-                      {composeLabelInput.trim() && (
-                        <button className={styles.labelAddBtn} onClick={addComposeLabel}>+</button>
-                      )}
-                    </div>
-                  </div>
-                  <div className={styles.composeActions}>
-                    <button className={styles.btnGhost} onClick={resetCompose}>Close</button>
-                    <button className={styles.btnAccent} onClick={() => void createItem()}>Save</button>
-                  </div>
-                </>
-              ) : (
-                <div className={styles.composePlaceholder}>
-                  <span onClick={() => { setComposing(true); setComposeType("note"); }}>Take a note…</span>
-                  <button className={styles.composeListBtn} title="New list"
-                    onClick={() => { setComposing(true); setComposeType("list"); }}>
-                    <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor">
-                      <path d="M3 13h2v-2H3v2zm0 4h2v-2H3v2zm0-8h2V7H3v2zm4 4h14v-2H7v2zm0 4h14v-2H7v2zM7 7v2h14V7H7z"/>
-                    </svg>
-                  </button>
-                </div>
-              )}
-            </div>
-          )}
-
-          {/* Notes grid */}
+          {/* Cards */}
           {loading ? (
-            <p style={{ color: "var(--text-secondary)", padding: "2rem 0" }}>Loading…</p>
+            <p className={styles.empty}>Loading…</p>
           ) : (
             <>
               {pinned.length > 0 && (
                 <section>
-                  <h2 className={styles.sectionLabel}>Pinned</h2>
+                  <div className={styles.sectionLabel}>Pinned</div>
                   <div className={styles.grid}>
                     {pinned.map((item) => (
                       <NoteCard
@@ -387,6 +377,7 @@ function DashboardPage({ user }: { user: SessionUser }) {
                         onDelete={deleteItem}
                         onEdit={openEdit}
                         onLabelClick={setActiveFilter}
+                        onToggleCheck={toggleChecklistItem}
                       />
                     ))}
                   </div>
@@ -394,7 +385,7 @@ function DashboardPage({ user }: { user: SessionUser }) {
               )}
               {others.length > 0 && (
                 <section>
-                  {pinned.length > 0 && <h2 className={styles.sectionLabel}>Others</h2>}
+                  {pinned.length > 0 && <div className={styles.sectionLabel}>Others</div>}
                   <div className={styles.grid}>
                     {others.map((item) => (
                       <NoteCard
@@ -405,6 +396,7 @@ function DashboardPage({ user }: { user: SessionUser }) {
                         onDelete={deleteItem}
                         onEdit={openEdit}
                         onLabelClick={setActiveFilter}
+                        onToggleCheck={toggleChecklistItem}
                       />
                     ))}
                   </div>
@@ -412,13 +404,145 @@ function DashboardPage({ user }: { user: SessionUser }) {
               )}
               {filtered.length === 0 && (
                 <div className={styles.empty}>
-                  <p>No notes yet. {canEdit ? "Create one above!" : "Ask an editor to add notes."}</p>
+                  No notes yet.{" "}
+                  {canEdit ? 'Tap "+" to create one.' : "Ask an editor to add notes."}
                 </div>
               )}
             </>
           )}
         </main>
+
+        {/* ── FAB ── */}
+        {canEdit && (
+          <div className={styles.fabGroup}>
+            <button className={styles.fabSub} title="New list" onClick={() => openCompose("list")}>
+              <IconList />
+            </button>
+            <button className={styles.fabSub} title="New note" onClick={() => openCompose("note")}>
+              <IconNote />
+            </button>
+            <button className={styles.fab} title="New note" onClick={() => openCompose("note")}>
+              <IconPlus />
+            </button>
+          </div>
+        )}
       </div>
+
+      {/* ── Compose modal ── */}
+      {composing && (
+        <div className={styles.modalOverlay} onClick={resetCompose}>
+          <div className={styles.modal} onClick={(e) => e.stopPropagation()}>
+            <div className={styles.modalTypeTabs}>
+              <button
+                className={composeType === "note" ? styles.typeTabActive : styles.typeTab}
+                onClick={() => setComposeType("note")}
+              >
+                Note
+              </button>
+              <button
+                className={composeType === "list" ? styles.typeTabActive : styles.typeTab}
+                onClick={() => setComposeType("list")}
+              >
+                List
+              </button>
+            </div>
+            <input
+              className={styles.titleInput}
+              placeholder="Title"
+              value={newTitle}
+              onChange={(e) => setNewTitle(e.target.value)}
+              autoFocus
+            />
+            {composeType === "note" ? (
+              <textarea
+                className={styles.contentInput}
+                placeholder="Take a note…"
+                value={newNote}
+                onChange={(e) => setNewNote(e.target.value)}
+                rows={4}
+              />
+            ) : (
+              <div className={styles.checklistCompose}>
+                {checklistDraft.map((ci, i) => (
+                  <div key={i} className={styles.checklistRow}>
+                    <input
+                      type="checkbox"
+                      checked={ci.checked}
+                      onChange={(e) =>
+                        setChecklistDraft((d) =>
+                          d.map((x, j) => (j === i ? { ...x, checked: e.target.checked } : x))
+                        )
+                      }
+                    />
+                    <input
+                      className={styles.checklistInput}
+                      placeholder="List item"
+                      value={ci.text}
+                      onChange={(e) =>
+                        setChecklistDraft((d) =>
+                          d.map((x, j) => (j === i ? { ...x, text: e.target.value } : x))
+                        )
+                      }
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          setChecklistDraft((d) => [...d, { text: "", checked: false }]);
+                        }
+                        if (e.key === "Backspace" && !ci.text && checklistDraft.length > 1) {
+                          e.preventDefault();
+                          setChecklistDraft((d) => d.filter((_, j) => j !== i));
+                        }
+                      }}
+                      autoFocus={i === checklistDraft.length - 1 && i > 0}
+                    />
+                    {checklistDraft.length > 1 && (
+                      <button
+                        className={styles.checklistRemove}
+                        onClick={() => setChecklistDraft((d) => d.filter((_, j) => j !== i))}
+                      >
+                        ✕
+                      </button>
+                    )}
+                  </div>
+                ))}
+                <button
+                  className={styles.btnGhost}
+                  style={{ fontSize: "0.8rem", padding: "0.25rem 0.5rem" }}
+                  onClick={() => setChecklistDraft((d) => [...d, { text: "", checked: false }])}
+                >
+                  + Add item
+                </button>
+              </div>
+            )}
+            <div className={styles.labelRow}>
+              {composeLabels.map((l) => (
+                <span key={l} className={styles.labelChip}>
+                  {l}
+                  <button onClick={() => setComposeLabels((p) => p.filter((x) => x !== l))}>✕</button>
+                </span>
+              ))}
+              <div className={styles.labelInputRow}>
+                <input
+                  className={styles.labelInput}
+                  placeholder="Add label…"
+                  value={composeLabelInput}
+                  onChange={(e) => setComposeLabelInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") { e.preventDefault(); addComposeLabel(); }
+                  }}
+                />
+                {composeLabelInput.trim() && (
+                  <button className={styles.labelAddBtn} onClick={addComposeLabel}>+</button>
+                )}
+              </div>
+            </div>
+            <div className={styles.composeActions}>
+              <button className={styles.btnGhost} onClick={resetCompose}>Close</button>
+              <button className={styles.btnAccent} onClick={() => void createItem()}>Save</button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* ── Edit modal ── */}
       {editingItem && (
@@ -446,14 +570,25 @@ function DashboardPage({ user }: { user: SessionUser }) {
                     <input
                       type="checkbox"
                       checked={ci.checked}
-                      onChange={(e) => setEditChecklist((d) => d.map((x, j) => j === i ? { ...x, checked: e.target.checked } : x))}
+                      onChange={(e) =>
+                        setEditChecklist((d) =>
+                          d.map((x, j) => (j === i ? { ...x, checked: e.target.checked } : x))
+                        )
+                      }
                     />
                     <input
                       className={styles.checklistInput}
                       value={ci.text}
-                      onChange={(e) => setEditChecklist((d) => d.map((x, j) => j === i ? { ...x, text: e.target.value } : x))}
+                      onChange={(e) =>
+                        setEditChecklist((d) =>
+                          d.map((x, j) => (j === i ? { ...x, text: e.target.value } : x))
+                        )
+                      }
                       onKeyDown={(e) => {
-                        if (e.key === "Enter") { e.preventDefault(); setEditChecklist((d) => [...d, { text: "", checked: false }]); }
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          setEditChecklist((d) => [...d, { text: "", checked: false }]);
+                        }
                         if (e.key === "Backspace" && !ci.text && editChecklist.length > 1) {
                           e.preventDefault();
                           setEditChecklist((d) => d.filter((_, j) => j !== i));
@@ -461,19 +596,30 @@ function DashboardPage({ user }: { user: SessionUser }) {
                       }}
                     />
                     {editChecklist.length > 1 && (
-                      <button className={styles.checklistRemove} onClick={() => setEditChecklist((d) => d.filter((_, j) => j !== i))}>✕</button>
+                      <button
+                        className={styles.checklistRemove}
+                        onClick={() => setEditChecklist((d) => d.filter((_, j) => j !== i))}
+                      >
+                        ✕
+                      </button>
                     )}
                   </div>
                 ))}
-                <button className={styles.btnGhost} style={{ fontSize: "0.8rem", padding: "0.25rem 0.5rem" }}
-                  onClick={() => setEditChecklist((d) => [...d, { text: "", checked: false }])}>
+                <button
+                  className={styles.btnGhost}
+                  style={{ fontSize: "0.8rem", padding: "0.25rem 0.5rem" }}
+                  onClick={() => setEditChecklist((d) => [...d, { text: "", checked: false }])}
+                >
                   + Add item
                 </button>
               </div>
             )}
             <div className={styles.labelRow}>
               {editLabels.map((l) => (
-                <span key={l} className={styles.labelChip}>{l}<button onClick={() => setEditLabels((p) => p.filter((x) => x !== l))}>✕</button></span>
+                <span key={l} className={styles.labelChip}>
+                  {l}
+                  <button onClick={() => setEditLabels((p) => p.filter((x) => x !== l))}>✕</button>
+                </span>
               ))}
               <div className={styles.labelInputRow}>
                 <input
@@ -481,7 +627,9 @@ function DashboardPage({ user }: { user: SessionUser }) {
                   placeholder="Add label…"
                   value={editLabelInput}
                   onChange={(e) => setEditLabelInput(e.target.value)}
-                  onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addEditLabel(); } }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") { e.preventDefault(); addEditLabel(); }
+                  }}
                 />
                 {editLabelInput.trim() && (
                   <button className={styles.labelAddBtn} onClick={addEditLabel}>+</button>
@@ -500,6 +648,30 @@ function DashboardPage({ user }: { user: SessionUser }) {
 }
 
 // ── Icons ─────────────────────────────────────────────────────────────────
+
+function IconMenu() {
+  return (
+    <svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor">
+      <path d="M3 18h18v-2H3v2zm0-5h18v-2H3v2zm0-7v2h18V6H3z" />
+    </svg>
+  );
+}
+
+function IconSearch() {
+  return (
+    <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor">
+      <path d="M15.5 14h-.79l-.28-.27A6.471 6.471 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z" />
+    </svg>
+  );
+}
+
+function IconPlus() {
+  return (
+    <svg viewBox="0 0 24 24" width="28" height="28" fill="currentColor">
+      <path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z" />
+    </svg>
+  );
+}
 
 function IconPin({ active }: { active: boolean }) {
   return (
@@ -521,18 +693,42 @@ function IconTrash() {
   );
 }
 
-function IconLabel() {
+function IconEdit() {
   return (
-    <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" style={{ flexShrink: 0 }}>
-      <path d="M17.63 5.84C17.27 5.33 16.67 5 16 5L5 5.01C3.9 5.01 3 5.9 3 7v10c0 1.1.9 1.99 2 1.99L16 19c.67 0 1.27-.33 1.63-.84L22 12l-4.37-6.16z"/>
+    <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor">
+      <path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z" />
     </svg>
   );
 }
 
-function IconEdit() {
+function IconLabel() {
   return (
-    <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor">
-      <path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/>
+    <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" style={{ flexShrink: 0 }}>
+      <path d="M17.63 5.84C17.27 5.33 16.67 5 16 5L5 5.01C3.9 5.01 3 5.9 3 7v10c0 1.1.9 1.99 2 1.99L16 19c.67 0 1.27-.33 1.63-.84L22 12l-4.37-6.16z" />
+    </svg>
+  );
+}
+
+function IconNotes() {
+  return (
+    <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" style={{ flexShrink: 0 }}>
+      <path d="M9 21c0 .55.45 1 1 1h4c.55 0 1-.45 1-1v-1H9v1zm3-19C8.14 2 5 5.14 5 9c0 2.38 1.19 4.47 3 5.74V17c0 .55.45 1 1 1h6c.55 0 1-.45 1-1v-2.26c1.81-1.27 3-3.36 3-5.74 0-3.86-3.14-7-7-7z" />
+    </svg>
+  );
+}
+
+function IconNote() {
+  return (
+    <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" style={{ flexShrink: 0 }}>
+      <path d="M14 2H6c-1.1 0-2 .9-2 2v16c0 1.1.89 2 2 2h12c1.1 0 2-.9 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z" />
+    </svg>
+  );
+}
+
+function IconList() {
+  return (
+    <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" style={{ flexShrink: 0 }}>
+      <path d="M3 13h2v-2H3v2zm0 4h2v-2H3v2zm0-8h2V7H3v2zm4 4h14v-2H7v2zm0 4h14v-2H7v2zM7 7v2h14V7H7z" />
     </svg>
   );
 }
@@ -554,6 +750,7 @@ function NoteCard({
   onDelete,
   onEdit,
   onLabelClick,
+  onToggleCheck,
 }: {
   item: Item;
   canEdit: boolean;
@@ -561,6 +758,7 @@ function NoteCard({
   onDelete: (id: number) => void;
   onEdit: (item: Item) => void;
   onLabelClick: (label: string) => void;
+  onToggleCheck: (item: Item, index: number) => void;
 }) {
   const bg = CARD_COLORS[item.color] ?? CARD_COLORS.default;
 
@@ -571,8 +769,23 @@ function NoteCard({
       {item.item_type === "list" && item.checklist_items.length > 0 && (
         <ul className={styles.checklist}>
           {item.checklist_items.map((ci, i) => (
-            <li key={i} className={ci.checked ? styles.checked : ""}>
-              {ci.text}
+            <li
+              key={i}
+              className={`${styles.checklistCardItem} ${ci.checked ? styles.checked : ""}`}
+              onClick={(e) => { e.stopPropagation(); if (canEdit) onToggleCheck(item, i); }}
+            >
+              <span className={styles.checkboxIcon}>
+                {ci.checked ? (
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor">
+                    <path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-9 14l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z" />
+                  </svg>
+                ) : (
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor">
+                    <path d="M19 5v14H5V5h14m0-2H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2z" />
+                  </svg>
+                )}
+              </span>
+              <span>{ci.text}</span>
             </li>
           ))}
         </ul>
@@ -580,7 +793,13 @@ function NoteCard({
       {item.labels?.length > 0 && (
         <div className={styles.cardLabelRow}>
           {item.labels.map((l) => (
-            <span key={l} className={`${styles.labelChip} ${styles.labelChipClickable}`} onClick={(e) => { e.stopPropagation(); onLabelClick(l); }}>{l}</span>
+            <span
+              key={l}
+              className={`${styles.labelChip} ${styles.labelChipClickable}`}
+              onClick={(e) => { e.stopPropagation(); onLabelClick(l); }}
+            >
+              {l}
+            </span>
           ))}
         </div>
       )}
