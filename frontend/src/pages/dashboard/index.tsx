@@ -49,6 +49,7 @@ function DashboardPage({ user }: { user: SessionUser }) {
   const [search, setSearch] = useState("");
   const [activeFilter, setActiveFilter] = useState<"all" | "notes" | "lists" | string>("all");
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [fabOpen, setFabOpen] = useState(false);
 
   // Compose modal
   const [composing, setComposing] = useState(false);
@@ -95,6 +96,7 @@ function DashboardPage({ user }: { user: SessionUser }) {
   function openCompose(type: "note" | "list") {
     setComposeType(type);
     setComposing(true);
+    setFabOpen(false);
   }
 
   async function createItem() {
@@ -415,17 +417,32 @@ function DashboardPage({ user }: { user: SessionUser }) {
 
         {/* ── FAB ── */}
         {canEdit && (
-          <div className={styles.fabGroup}>
-            <button className={styles.fabSub} title="New list" onClick={() => openCompose("list")}>
-              <IconList />
-            </button>
-            <button className={styles.fabSub} title="New note" onClick={() => openCompose("note")}>
-              <IconNote />
-            </button>
-            <button className={styles.fab} title="New note" onClick={() => openCompose("note")}>
-              <IconPlus />
-            </button>
-          </div>
+          <>
+            {fabOpen && (
+              <div className={styles.fabBackdrop} onClick={() => setFabOpen(false)} />
+            )}
+            <div className={styles.fabGroup}>
+              {fabOpen && (
+                <>
+                  <button className={styles.fabSub} title="New list" onClick={() => openCompose("list")}>
+                    <IconList />
+                    <span className={styles.fabLabel}>List</span>
+                  </button>
+                  <button className={styles.fabSub} title="New note" onClick={() => openCompose("note")}>
+                    <IconNote />
+                    <span className={styles.fabLabel}>Note</span>
+                  </button>
+                </>
+              )}
+              <button
+                className={`${styles.fab} ${fabOpen ? styles.fabRotated : ""}`}
+                title="New item"
+                onClick={() => setFabOpen((o) => !o)}
+              >
+                <IconPlus />
+              </button>
+            </div>
+          </>
         )}
       </div>
 
