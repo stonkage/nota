@@ -89,6 +89,7 @@ class AuthResponse(BaseModel):
     access_token: str
     token_type: str = "bearer"
     expires_in: int = JWT_EXPIRY_HOURS * 3600
+    session_lifetime_days: int = 30
     user: UserInfo
 
 
@@ -165,8 +166,12 @@ async def login(
         "role": user.role,
     })
 
+    settings = await get_all_settings(db)
+    session_lifetime_days = int(settings.get("session_lifetime_days", 30))
+
     return AuthResponse(
         access_token=token,
+        session_lifetime_days=session_lifetime_days,
         user=UserInfo(sub=user.sub, username=user.username, email=user.email, role=user.role),
     )
 

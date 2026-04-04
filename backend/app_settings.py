@@ -12,6 +12,7 @@ _DEFAULTS: dict[str, str] = {
     "auto_archive_completed_lists": "false",
     "trash_retention_days": "30",
     "case_insensitive_usernames": "true",
+    "session_lifetime_days": "30",
 }
 
 
@@ -36,4 +37,5 @@ async def get_all_settings(db: AsyncSession) -> dict:
         "auto_archive_completed_lists": raw.get("auto_archive_completed_lists", "false") == "true",
         "trash_retention_days": _int("trash_retention_days"),
         "case_insensitive_usernames": raw.get("case_insensitive_usernames", "true") == "true",
+        "session_lifetime_days": _int("session_lifetime_days"),
     }

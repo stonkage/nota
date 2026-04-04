@@ -33,6 +33,7 @@ class AppSettingsResponse(BaseModel):
     auto_archive_completed_lists: bool
     trash_retention_days: int
     case_insensitive_usernames: bool
+    session_lifetime_days: int
 
 
 class UserListItem(BaseModel):
@@ -68,6 +69,7 @@ class AppSettingsUpdate(BaseModel):
     auto_archive_completed_lists: bool | None = None
     trash_retention_days: int | None = None
     case_insensitive_usernames: bool | None = None
+    session_lifetime_days: int | None = None
 
     @field_validator("min_password_length")
     @classmethod
@@ -81,6 +83,13 @@ class AppSettingsUpdate(BaseModel):
     def validate_retention(cls, v: int | None) -> int | None:
         if v is not None and (v < 0 or v > 3650):
             raise ValueError("trash_retention_days must be 0–3650")
+        return v
+
+    @field_validator("session_lifetime_days")
+    @classmethod
+    def validate_session_lifetime(cls, v: int | None) -> int | None:
+        if v is not None and (v < 1 or v > 365):
+            raise ValueError("session_lifetime_days must be 1–365")
         return v
 
 
@@ -120,6 +129,8 @@ async def update_settings(
         updates["trash_retention_days"] = str(body.trash_retention_days)
     if body.case_insensitive_usernames is not None:
         updates["case_insensitive_usernames"] = "true" if body.case_insensitive_usernames else "false"
+    if body.session_lifetime_days is not None:
+        updates["session_lifetime_days"] = str(body.session_lifetime_days)
 
     for key, value in updates.items():
         result = await db.execute(select(AppSetting).where(AppSetting.key == key))

@@ -33,10 +33,20 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
   const data = (await backendRes.json()) as {
     access_token: string;
+    session_lifetime_days?: number;
     user: { sub: string; username: string; email: string | null; role: string };
   };
 
-  const session = await getIronSession<SessionData>(req, res, SESSION_OPTIONS);
+  const lifetimeDays = data.session_lifetime_days ?? 30;
+  const sessionOptions = {
+    ...SESSION_OPTIONS,
+    cookieOptions: {
+      ...SESSION_OPTIONS.cookieOptions,
+      maxAge: lifetimeDays * 24 * 60 * 60,
+    },
+  };
+
+  const session = await getIronSession<SessionData>(req, res, sessionOptions);
   const user: SessionUser = {
     sub: data.user.sub,
     username: data.user.username,

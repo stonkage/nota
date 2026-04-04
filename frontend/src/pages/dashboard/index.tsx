@@ -187,9 +187,11 @@ function DashboardPage({ user }: { user: SessionUser }) {
   const [settingAutoArchive, setSettingAutoArchive] = useState(false);
   const [settingTrashDays, setSettingTrashDays] = useState(30);
   const [settingCaseInsensitive, setSettingCaseInsensitive] = useState(true);
+  const [settingSessionDays, setSettingSessionDays] = useState(30);
   const [settingAdminMsg, setSettingAdminMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [theme, setTheme] = useState<"dark" | "light">("dark");
   const [confettiEnabled, setConfettiEnabled] = useState(true);
+  const [hideCompleted, setHideCompleted] = useState(false);
   const [textSize, setTextSize] = useState<TextSize>("medium");
   const [accentColor, setAccentColor] = useState(ACCENT_COLORS[0].color);
   const [backupIncludeTrashed, setBackupIncludeTrashed] = useState(false);
@@ -217,6 +219,7 @@ function DashboardPage({ user }: { user: SessionUser }) {
   const editChecklistRef = useRef<{ text: string; checked: boolean }[]>([]);
   const editTitleRef = useRef("");
   const editNoteRef = useRef("");
+  const dragIndexRef = useRef<number | null>(null);
   const [editLabels, setEditLabels] = useState<string[]>([]);
   const [editLabelInput, setEditLabelInput] = useState("");
 
@@ -225,6 +228,11 @@ function DashboardPage({ user }: { user: SessionUser }) {
   const [shareMsg, setShareMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
   const canEdit = user.role === "editor" || user.role === "admin";
+
+  // Scroll input into view when keyboard opens on mobile/PWA
+  function onInputFocus(e: React.FocusEvent<HTMLInputElement | HTMLTextAreaElement>) {
+    setTimeout(() => e.target.scrollIntoView({ behavior: "smooth", block: "center" }), 150);
+  }
 
   const fetchItems = useCallback(async () => {
     try {
@@ -261,6 +269,7 @@ function DashboardPage({ user }: { user: SessionUser }) {
     }
     const savedConfetti = localStorage.getItem("confettiEnabled");
     if (savedConfetti === "false") setConfettiEnabled(false);
+    if (localStorage.getItem("hideCompleted") === "true") setHideCompleted(true);
     const savedAccent = localStorage.getItem("accentColor");
     const savedDark = localStorage.getItem("accentDark");
     if (savedAccent && savedDark) {
@@ -309,11 +318,13 @@ function DashboardPage({ user }: { user: SessionUser }) {
             auto_archive_completed_lists: boolean;
             trash_retention_days: number;
             case_insensitive_usernames: boolean;
+            session_lifetime_days: number;
           };
           setSettingMinPwLen(sd.min_password_length);
           setSettingAutoArchive(sd.auto_archive_completed_lists);
           setSettingTrashDays(sd.trash_retention_days);
           setSettingCaseInsensitive(sd.case_insensitive_usernames);
+          setSettingSessionDays(sd.session_lifetime_days);
         }
       }
     } catch { /* ignore */ }
@@ -362,6 +373,7 @@ function DashboardPage({ user }: { user: SessionUser }) {
         auto_archive_completed_lists: settingAutoArchive,
         trash_retention_days: settingTrashDays,
         case_insensitive_usernames: settingCaseInsensitive,
+        session_lifetime_days: settingSessionDays,
       }),
     });
     if (res.ok) {
@@ -987,6 +999,7 @@ function DashboardPage({ user }: { user: SessionUser }) {
                         onRestore={restoreItem}
                         onEdit={openEdit}
                         onLabelClick={setActiveFilter}
+                        hideCompleted={hideCompleted}
                         onToggleCheck={toggleChecklistItem}
                         onMenu={(item) => setCardMenuOpen(item)}
                       />
@@ -1037,6 +1050,7 @@ function DashboardPage({ user }: { user: SessionUser }) {
                         onArchive={archiveItem}
                         onEdit={openEdit}
                         onLabelClick={setActiveFilter}
+                        hideCompleted={hideCompleted}
                         onToggleCheck={toggleChecklistItem}
                         onMenu={(item) => setCardMenuOpen(item)}
                       />
@@ -1058,6 +1072,7 @@ function DashboardPage({ user }: { user: SessionUser }) {
                         onArchive={archiveItem}
                         onEdit={openEdit}
                         onLabelClick={setActiveFilter}
+                        hideCompleted={hideCompleted}
                         onToggleCheck={toggleChecklistItem}
                         onMenu={(item) => setCardMenuOpen(item)}
                       />
@@ -1193,6 +1208,13 @@ function DashboardPage({ user }: { user: SessionUser }) {
                     <span>Confetti when a list is completed 🎉</span>
                   </label>
                 </div>
+                <div className={styles.settingsField}>
+                  <label className={styles.settingsCheckRow}>
+                    <input type="checkbox" checked={hideCompleted}
+                      onChange={(e) => { setHideCompleted(e.target.checked); localStorage.setItem("hideCompleted", String(e.target.checked)); }} />
+                    <span>Hide completed items on cards</span>
+                  </label>
+                </div>
               </div>
 
               {/* Change password */}
@@ -1287,6 +1309,12 @@ function DashboardPage({ user }: { user: SessionUser }) {
                     <input className={styles.settingsInput} type="number" min={0} max={3650} value={settingTrashDays}
                       onChange={(e) => setSettingTrashDays(Math.max(0, Math.min(3650, parseInt(e.target.value) || 0)))} />
                     <span className={styles.settingsHint}>{settingTrashDays === 0 ? "Keep forever" : `Delete after ${settingTrashDays} day${settingTrashDays !== 1 ? "s" : ""}`}</span>
+                  </div>
+                  <div className={styles.settingsField}>
+                    <label className={styles.settingsLabel}>Session lifetime (days)</label>
+                    <input className={styles.settingsInput} type="number" min={1} max={365} value={settingSessionDays}
+                      onChange={(e) => setSettingSessionDays(Math.max(1, Math.min(365, parseInt(e.target.value) || 30)))} />
+                    <span className={styles.settingsHint}>How long users stay logged in (applies on next login)</span>
                   </div>
                   {settingAdminMsg && (
                     <p className={`${styles.settingsMsg} ${settingAdminMsg.ok ? styles.settingsMsgOk : styles.settingsMsgErr}`}>{settingAdminMsg.text}</p>
@@ -1627,6 +1655,7 @@ function DashboardPage({ user }: { user: SessionUser }) {
                 placeholder="Title"
                 value={editTitle}
                 onChange={(e) => { editTitleRef.current = e.target.value; setEditTitle(e.target.value); }}
+                onFocus={onInputFocus}
                 autoFocus
               />
               {editingItem.item_type === "note" ? (
@@ -1635,12 +1664,34 @@ function DashboardPage({ user }: { user: SessionUser }) {
                   placeholder="Note…"
                   value={editNote}
                   onChange={(e) => { editNoteRef.current = e.target.value; setEditNote(e.target.value); }}
+                  onFocus={onInputFocus}
                   rows={5}
                 />
               ) : (
                 <div className={styles.checklistCompose}>
                   {editChecklist.map((ci, i) => (
-                    <div key={i} className={styles.checklistRow}>
+                    <div
+                      key={i}
+                      className={styles.checklistRow}
+                      draggable
+                      onDragStart={() => { dragIndexRef.current = i; }}
+                      onDragOver={(e) => {
+                        e.preventDefault();
+                        const over = i;
+                        const from = dragIndexRef.current;
+                        if (from === null || from === over) return;
+                        setEditChecklist((d) => {
+                          const next = [...d];
+                          const [moved] = next.splice(from, 1);
+                          next.splice(over, 0, moved);
+                          editChecklistRef.current = next;
+                          dragIndexRef.current = over;
+                          return next;
+                        });
+                      }}
+                      onDragEnd={() => { dragIndexRef.current = null; }}
+                    >
+                      <span className={styles.dragHandle} title="Drag to reorder">⠿</span>
                       <input
                         type="checkbox"
                         checked={ci.checked}
@@ -1654,8 +1705,9 @@ function DashboardPage({ user }: { user: SessionUser }) {
                         }}
                       />
                       <input
-                        className={styles.checklistInput}
+                        className={`${styles.checklistInput}${ci.checked ? ` ${styles.checklistInputChecked}` : ""}`}
                         value={ci.text}
+                        onFocus={onInputFocus}
                         onChange={(e) => {
                           const text = e.target.value;
                           setEditChecklist((d) => {
@@ -1864,6 +1916,7 @@ function NoteCard({
   canEdit,
   trashed = false,
   archived = false,
+  hideCompleted = false,
   onPin,
   onDelete,
   onArchive,
@@ -1877,6 +1930,7 @@ function NoteCard({
   canEdit: boolean;
   trashed?: boolean;
   archived?: boolean;
+  hideCompleted?: boolean;
   onPin: (item: Item) => void;
   onDelete: (id: number) => void;
   onArchive?: (id: number) => void;
@@ -1912,7 +1966,7 @@ function NoteCard({
       )}
       {item.item_type === "list" && item.checklist_items.length > 0 && (
         <ul className={styles.checklist}>
-          {item.checklist_items.map((ci, i) => (
+          {item.checklist_items.filter((ci) => !hideCompleted || !ci.checked).map((ci, i) => (
             <li
               key={i}
               className={`${styles.checklistCardItem} ${ci.checked ? styles.checked : ""}`}
