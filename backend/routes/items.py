@@ -301,6 +301,11 @@ async def update_item(
                 item.archived = True
                 await db.flush()
 
+    # Commit before returning so the response is only sent after the data
+    # is visible to other sessions — prevents the client's follow-up GET
+    # from reading stale (pre-commit) data.
+    await db.commit()
+    item = await _get_item_or_404(item_id, db)
     return _build_response(item, db_user.id)
 
 
