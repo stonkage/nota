@@ -629,6 +629,18 @@ function DashboardPage({ user }: { user: SessionUser }) {
     setShareMsg(null);
   }
 
+  async function shareNative(item: Item) {
+    if (!navigator.share) return;
+    const text = item.item_type === "list"
+      ? item.checklist_items.map((ci) => (ci.checked ? "☑" : "☐") + " " + ci.text).join("\n")
+      : (item.content ?? "");
+    try {
+      await navigator.share({ title: item.title || "Nota", text });
+    } catch {
+      // user cancelled or share not supported
+    }
+  }
+
   async function saveEdit() {
     if (!editingItem) return;
     // Read from refs to guarantee latest values even if render hasn't committed yet
@@ -1503,9 +1515,12 @@ function DashboardPage({ user }: { user: SessionUser }) {
                 </button>
                 {!cardMenuOpen.is_shared_with_me && (
                   <button className={styles.cardMenuItem} onClick={() => { const item = cardMenuOpen; setCardMenuOpen(null); openShareModal(item); }}>
-                    <IconShare /> Share
+                    <IconCollaborate /> Collaborate
                   </button>
                 )}
+                <button className={styles.cardMenuItem} onClick={() => { const item = cardMenuOpen; setCardMenuOpen(null); void shareNative(item); }}>
+                  <IconShare /> Share
+                </button>
                 <button className={styles.cardMenuItem} onClick={() => { const id = cardMenuOpen.id; setCardMenuOpen(null); void archiveItem(id); }}>
                   <IconArchive /> Archive
                 </button>
@@ -1575,26 +1590,24 @@ function DashboardPage({ user }: { user: SessionUser }) {
         <div className={styles.modalOverlay} style={{ zIndex: 110 }} onClick={() => setShareModalItem(null)}>
           <div className={`${styles.settingsModal} ${styles.smallModal}`} onClick={(e) => e.stopPropagation()}>
             <div className={styles.settingsHeader}>
-              <h2 className={styles.settingsHeaderWithIcon}><IconShare /> Share</h2>
+              <h2 className={styles.settingsHeaderWithIcon}><IconCollaborate /> Collaborate</h2>
               <button className={styles.settingsClose} onClick={() => setShareModalItem(null)}>
                 <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
               </button>
             </div>
             <div className={styles.settingsBody}>
               {(shareModalItem.shares ?? []).length > 0 && (
-                <div className={styles.shareList}>
+                <div className={styles.collaboratorChips}>
                   {shareModalItem.shares.map((s) => (
-                    <div key={s.user_id} className={styles.shareRow}>
-                      <span className={styles.shareAvatar}>{(s.display_name ?? s.username)[0]?.toUpperCase()}</span>
-                      <span className={styles.shareUsername}>{s.display_name ?? s.username}</span>
-                      <span className={styles.shareRole}>{s.can_edit ? "Can edit" : "View only"}</span>
-                      <button className={styles.iconBtn} title="Remove" onClick={() => {
+                    <span key={s.user_id} className={styles.collaboratorChip}>
+                      {s.display_name ?? s.username}
+                      <button className={styles.collaboratorChipRemove} title="Remove" onClick={() => {
                         void unshareItem(shareModalItem.id, s.user_id);
                         setShareModalItem((prev) => prev ? { ...prev, shares: prev.shares.filter((x) => x.user_id !== s.user_id) } : null);
                       }}>
-                        <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+                        <svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
                       </button>
-                    </div>
+                    </span>
                   ))}
                 </div>
               )}
@@ -1884,6 +1897,14 @@ function IconShare() {
   return (
     <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" style={{ flexShrink: 0 }}>
       <path d="M18 16.08c-.76 0-1.44.3-1.96.77L8.91 12.7c.05-.23.09-.46.09-.7s-.04-.47-.09-.7l7.05-4.11c.54.5 1.25.81 2.04.81 1.66 0 3-1.34 3-3s-1.34-3-3-3-3 1.34-3 3c0 .24.04.47.09.7L8.04 9.81C7.5 9.31 6.79 9 6 9c-1.66 0-3 1.34-3 3s1.34 3 3 3c.79 0 1.5-.31 2.04-.81l7.12 4.16c-.05.21-.08.43-.08.65 0 1.61 1.31 2.92 2.92 2.92s2.92-1.31 2.92-2.92-1.31-2.92-2.92-2.92z"/>
+    </svg>
+  );
+}
+
+function IconCollaborate() {
+  return (
+    <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" style={{ flexShrink: 0 }}>
+      <path d="M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5c-1.66 0-3 1.34-3 3s1.34 3 3 3zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5C6.34 5 5 6.34 5 8s1.34 3 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5c0-2.33-4.67-3.5-7-3.5zm8 0c-.29 0-.62.02-.97.05 1.16.84 1.97 1.97 1.97 3.45V19h6v-2.5c0-2.33-4.67-3.5-7-3.5z"/>
     </svg>
   );
 }
