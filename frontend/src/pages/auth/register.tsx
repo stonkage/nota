@@ -1,9 +1,12 @@
-import { useState, FormEvent, type CSSProperties } from "react";
+import { useState, FormEvent, useMemo, type CSSProperties } from "react";
 import type { GetServerSideProps } from "next";
 import { getIronSession } from "iron-session";
 import { SESSION_OPTIONS } from "@/lib/auth";
 import type { SessionData } from "@/lib/auth";
 import Head from "next/head";
+
+const ACCENTS = ["#fbbc04","#8ab4f8","#81c995","#f28b82","#d7aefb","#a8f0e6","#fdcfe8","#fc9c4a"];
+const LOGO_TEXT_DARK = "#202124";
 
 export default function RegisterPage() {
   const [username, setUsername] = useState("");
@@ -11,6 +14,7 @@ export default function RegisterPage() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const accent = useMemo(() => ACCENTS[Math.floor(Math.random() * ACCENTS.length)]!, []);
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
@@ -44,12 +48,12 @@ export default function RegisterPage() {
         <div style={styles.card}>
           <div style={styles.logo}>
             <svg width="36" height="36" viewBox="0 0 100 100">
-              <rect width="100" height="100" rx="22" fill="#fbbc04"/>
+              <rect width="100" height="100" rx="22" fill={accent}/>
               <g transform="translate(50,50) scale(3.0) translate(-12,-12)">
-                <path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-5 14H7v-2h7v2zm3-4H7v-2h10v2zm0-4H7V7h10v2z" fill="#202124"/>
+                <path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-5 14H7v-2h7v2zm3-4H7v-2h10v2zm0-4H7V7h10v2z" fill={LOGO_TEXT_DARK}/>
               </g>
             </svg>
-            <h1 style={styles.title}>Nota</h1>
+            <h1 style={{ ...styles.title, color: accent }}>Nota</h1>
           </div>
           <h2 style={styles.subtitle}>Create account</h2>
           <form onSubmit={(e) => void handleSubmit(e)} style={styles.form}>
@@ -78,13 +82,13 @@ export default function RegisterPage() {
               required
             />
             {error && <p style={styles.error}>{error}</p>}
-            <button style={styles.btn} type="submit" disabled={loading}>
+            <button style={{ ...styles.btn, background: accent, color: LOGO_TEXT_DARK }} type="submit" disabled={loading}>
               {loading ? "Creating Account…" : "Create Account"}
             </button>
           </form>
           <p style={styles.footer}>
             Already have an account?{" "}
-            <a href="/auth/login" style={styles.link}>
+            <a href="/auth/login" style={{ ...styles.link, color: accent }}>
               Sign in
             </a>
           </p>

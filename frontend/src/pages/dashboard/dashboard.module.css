@@ -1052,6 +1052,8 @@
 
 .smallModal {
   max-width: 400px;
+  max-height: calc(100dvh - 4rem - env(safe-area-inset-bottom, 0px));
+  overflow-y: auto;
 }
 .modalOverlay.closing .settingsModal {
   animation: scaleOut 0.18s cubic-bezier(0.32, 0.72, 0, 1) forwards;
@@ -1357,10 +1359,11 @@
 .userEditModal {
   background: var(--bg-card);
   border-radius: calc(var(--radius) * 1.5);
-  width: min(420px, 95vw);
+  width: min(420px, calc(100vw - 2rem));
+  max-height: calc(100dvh - 4rem - env(safe-area-inset-bottom, 0px));
+  overflow-y: auto;
   box-shadow: var(--shadow);
   animation: scaleIn 0.18s cubic-bezier(0.32, 0.72, 0, 1);
-  overflow: hidden;
 }
 
 .userEditHeader {
@@ -1576,6 +1579,7 @@
 .shareInputRow {
   display: flex;
   gap: 0.375rem;
+  flex-wrap: wrap;
 }
 
 .shareInput {

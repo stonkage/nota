@@ -901,7 +901,7 @@ function DashboardPage({ user }: { user: SessionUser }) {
               className={`${styles.navBtn} ${activeFilter === "all" ? styles.navActive : ""}`}
               onClick={() => handleFilterClick("all")}
             >
-              <IconNotes /> Notes
+              <IconNotes /> All Notes
             </button>
             <button
               className={`${styles.navBtn} ${activeFilter === "notes" ? styles.navActive : ""}`}
@@ -1291,6 +1291,12 @@ function DashboardPage({ user }: { user: SessionUser }) {
                       <span>Case-insensitive usernames</span>
                     </label>
                   </div>
+                  <div className={styles.settingsField}>
+                    <label className={styles.settingsLabel}>Session lifetime (days)</label>
+                    <input className={styles.settingsInput} type="number" min={1} max={365} value={settingSessionDays}
+                      onChange={(e) => setSettingSessionDays(Math.max(1, Math.min(365, parseInt(e.target.value) || 30)))} />
+                    <span className={styles.settingsHint}>How long users stay logged in (applies on next login)</span>
+                  </div>
                 </div>
               )}
 
@@ -1309,12 +1315,6 @@ function DashboardPage({ user }: { user: SessionUser }) {
                     <input className={styles.settingsInput} type="number" min={0} max={3650} value={settingTrashDays}
                       onChange={(e) => setSettingTrashDays(Math.max(0, Math.min(3650, parseInt(e.target.value) || 0)))} />
                     <span className={styles.settingsHint}>{settingTrashDays === 0 ? "Keep forever" : `Delete after ${settingTrashDays} day${settingTrashDays !== 1 ? "s" : ""}`}</span>
-                  </div>
-                  <div className={styles.settingsField}>
-                    <label className={styles.settingsLabel}>Session lifetime (days)</label>
-                    <input className={styles.settingsInput} type="number" min={1} max={365} value={settingSessionDays}
-                      onChange={(e) => setSettingSessionDays(Math.max(1, Math.min(365, parseInt(e.target.value) || 30)))} />
-                    <span className={styles.settingsHint}>How long users stay logged in (applies on next login)</span>
                   </div>
                   {settingAdminMsg && (
                     <p className={`${styles.settingsMsg} ${settingAdminMsg.ok ? styles.settingsMsgOk : styles.settingsMsgErr}`}>{settingAdminMsg.text}</p>
@@ -1472,7 +1472,7 @@ function DashboardPage({ user }: { user: SessionUser }) {
 
       {/* ── Labels modal ── */}
       {labelsModalItem && (
-        <div className={styles.modalOverlay} onClick={() => setLabelsModalItem(null)}>
+        <div className={styles.modalOverlay} style={{ zIndex: 110 }} onClick={() => setLabelsModalItem(null)}>
           <div className={`${styles.settingsModal} ${styles.smallModal}`} onClick={(e) => e.stopPropagation()}>
             <div className={styles.settingsHeader}>
               <h2>Labels</h2>
@@ -1524,7 +1524,7 @@ function DashboardPage({ user }: { user: SessionUser }) {
 
       {/* ── Share modal ── */}
       {shareModalItem && (
-        <div className={styles.modalOverlay} onClick={() => setShareModalItem(null)}>
+        <div className={styles.modalOverlay} style={{ zIndex: 110 }} onClick={() => setShareModalItem(null)}>
           <div className={`${styles.settingsModal} ${styles.smallModal}`} onClick={(e) => e.stopPropagation()}>
             <div className={styles.settingsHeader}>
               <h2>Share</h2>
@@ -1847,8 +1847,9 @@ function IconCopy() {
 
 function IconNotes() {
   return (
+    // Stacked-notes / "all notes" icon
     <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" style={{ flexShrink: 0 }}>
-      <path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-5 14H7v-2h7v2zm3-4H7v-2h10v2zm0-4H7V7h10v2z" />
+      <path d="M3 5v14c0 1.1.9 2 2 2h11v-2H5V5H3zm4-2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7.83L17.17 3H9c-1.1 0-2 .9-2 2zm9 0l3 3h-3V3z"/>
     </svg>
   );
 }
