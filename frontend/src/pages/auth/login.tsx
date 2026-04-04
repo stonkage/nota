@@ -1,4 +1,4 @@
-import { useState, FormEvent, useMemo, type CSSProperties } from "react";
+import { useState, useEffect, FormEvent, useMemo, type CSSProperties } from "react";
 import type { GetServerSideProps } from "next";
 import { getIronSession } from "iron-session";
 import { SESSION_OPTIONS } from "@/lib/auth";
@@ -14,6 +14,14 @@ export default function LoginPage() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const accent = useMemo(() => ACCENTS[Math.floor(Math.random() * ACCENTS.length)]!, []);
+
+  // Client-side session check: if session cookie is valid (e.g. PWA relaunch
+  // restoring client-side navigation), skip the login page immediately.
+  useEffect(() => {
+    fetch("/api/auth/session")
+      .then((r) => { if (r.ok) window.location.replace("/dashboard"); })
+      .catch(() => { /* not authenticated, stay on login */ });
+  }, []);
 
   function onFocus(e: React.FocusEvent<HTMLInputElement>) {
     setTimeout(() => e.target.scrollIntoView({ behavior: "smooth", block: "center" }), 150);

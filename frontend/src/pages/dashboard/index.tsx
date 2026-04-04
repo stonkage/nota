@@ -192,6 +192,7 @@ function DashboardPage({ user }: { user: SessionUser }) {
   const [theme, setTheme] = useState<"dark" | "light">("dark");
   const [confettiEnabled, setConfettiEnabled] = useState(true);
   const [hideCompleted, setHideCompleted] = useState(false);
+  const [visibleTypes, setVisibleTypes] = useState<Set<string>>(new Set(["note", "list", "image"]));
   const [textSize, setTextSize] = useState<TextSize>("medium");
   const [accentColor, setAccentColor] = useState(ACCENT_COLORS[0].color);
   const [backupIncludeTrashed, setBackupIncludeTrashed] = useState(false);
@@ -270,6 +271,10 @@ function DashboardPage({ user }: { user: SessionUser }) {
     const savedConfetti = localStorage.getItem("confettiEnabled");
     if (savedConfetti === "false") setConfettiEnabled(false);
     if (localStorage.getItem("hideCompleted") === "true") setHideCompleted(true);
+    const savedTypes = localStorage.getItem("visibleTypes");
+    if (savedTypes) {
+      try { setVisibleTypes(new Set(JSON.parse(savedTypes) as string[])); } catch { /* ignore */ }
+    }
     const savedAccent = localStorage.getItem("accentColor");
     const savedDark = localStorage.getItem("accentDark");
     if (savedAccent && savedDark) {
@@ -278,6 +283,20 @@ function DashboardPage({ user }: { user: SessionUser }) {
       setAccentColor(savedAccent);
     }
   }, []);
+
+  function toggleVisibleType(type: string) {
+    setVisibleTypes((prev) => {
+      const next = new Set(prev);
+      if (next.has(type)) {
+        if (next.size <= 1) return prev; // keep at least one enabled
+        next.delete(type);
+      } else {
+        next.add(type);
+      }
+      localStorage.setItem("visibleTypes", JSON.stringify([...next]));
+      return next;
+    });
+  }
 
   function applyTheme(t: "light" | "dark") {
     setTheme(t);
@@ -815,10 +834,10 @@ function DashboardPage({ user }: { user: SessionUser }) {
     }
   }
 
-  const activeItems = items.filter((i) => !i.archived && !i.trashed);
+  const activeItems = items.filter((i) => !i.archived && !i.trashed && visibleTypes.has(i.item_type));
   const allLabels = Array.from(new Set(activeItems.flatMap((i) => i.labels ?? [])));
-  const trashed = items.filter((i) => i.trashed);
-  const archived = items.filter((i) => i.archived && !i.trashed);
+  const trashed = items.filter((i) => i.trashed && visibleTypes.has(i.item_type));
+  const archived = items.filter((i) => i.archived && !i.trashed && visibleTypes.has(i.item_type));
 
   const filtered = activeItems.filter((i) => {
     if (activeFilter === "notes" && i.item_type !== "note") return false;
@@ -903,24 +922,30 @@ function DashboardPage({ user }: { user: SessionUser }) {
             >
               <IconNotes /> All Notes
             </button>
-            <button
-              className={`${styles.navBtn} ${activeFilter === "notes" ? styles.navActive : ""}`}
-              onClick={() => handleFilterClick("notes")}
-            >
-              <IconNote /> Text notes
-            </button>
-            <button
-              className={`${styles.navBtn} ${activeFilter === "lists" ? styles.navActive : ""}`}
-              onClick={() => handleFilterClick("lists")}
-            >
-              <IconList /> Lists
-            </button>
-            <button
-              className={`${styles.navBtn} ${activeFilter === "images" ? styles.navActive : ""}`}
-              onClick={() => handleFilterClick("images")}
-            >
-              <IconImage /> Images
-            </button>
+            {visibleTypes.has("note") && (
+              <button
+                className={`${styles.navBtn} ${activeFilter === "notes" ? styles.navActive : ""}`}
+                onClick={() => handleFilterClick("notes")}
+              >
+                <IconNote /> Text Notes
+              </button>
+            )}
+            {visibleTypes.has("list") && (
+              <button
+                className={`${styles.navBtn} ${activeFilter === "lists" ? styles.navActive : ""}`}
+                onClick={() => handleFilterClick("lists")}
+              >
+                <IconList /> Lists
+              </button>
+            )}
+            {visibleTypes.has("image") && (
+              <button
+                className={`${styles.navBtn} ${activeFilter === "images" ? styles.navActive : ""}`}
+                onClick={() => handleFilterClick("images")}
+              >
+                <IconImage /> Images
+              </button>
+            )}
             {allLabels.length > 0 && (
               <>
                 <div className={styles.navDivider}>Labels</div>
@@ -1097,18 +1122,30 @@ function DashboardPage({ user }: { user: SessionUser }) {
             <div className={`${styles.fabGroup}${fabClose.closing ? ` ${styles.fabClosing}` : ""}`}>
               {fabOpen && (
                 <>
-                  <button className={styles.fabSub} onClick={() => { setComposeType("image"); setComposing(true); fabClose.close(() => setFabOpen(false)); }}>
-                    <IconImage /><span className={styles.fabLabel}>Image</span>
-                  </button>
-                  <button className={styles.fabSub} onClick={() => { setComposeType("list"); setComposing(true); fabClose.close(() => setFabOpen(false)); }}>
-                    <IconList /><span className={styles.fabLabel}>List</span>
-                  </button>
-                  <button className={styles.fabSub} onClick={() => { setComposeType("note"); setComposing(true); fabClose.close(() => setFabOpen(false)); }}>
-                    <IconNote /><span className={styles.fabLabel}>Note</span>
-                  </button>
+                  {visibleTypes.has("image") && (
+                    <button className={styles.fabSub} onClick={() => { setComposeType("image"); setComposing(true); fabClose.close(() => setFabOpen(false)); }}>
+                      <IconImage /><span className={styles.fabLabel}>Image</span>
+                    </button>
+                  )}
+                  {visibleTypes.has("list") && (
+                    <button className={styles.fabSub} onClick={() => { setComposeType("list"); setComposing(true); fabClose.close(() => setFabOpen(false)); }}>
+                      <IconList /><span className={styles.fabLabel}>List</span>
+                    </button>
+                  )}
+                  {visibleTypes.has("note") && (
+                    <button className={styles.fabSub} onClick={() => { setComposeType("note"); setComposing(true); fabClose.close(() => setFabOpen(false)); }}>
+                      <IconNote /><span className={styles.fabLabel}>Note</span>
+                    </button>
+                  )}
                 </>
               )}
-              <button className={`${styles.fab} ${fabOpen ? styles.fabRotated : ""}`} title="New item" onClick={() => { if (fabOpen) { fabClose.close(() => setFabOpen(false)); } else { setFabOpen(true); } }}>
+              <button className={`${styles.fab} ${fabOpen ? styles.fabRotated : ""}`} title="New item" onClick={() => {
+                if (fabOpen) { fabClose.close(() => setFabOpen(false)); return; }
+                if (visibleTypes.size === 1) {
+                  const only = [...visibleTypes][0] as "note" | "list" | "image";
+                  setComposeType(only); setComposing(true);
+                } else { setFabOpen(true); }
+              }}>
                 <IconPlus />
               </button>
             </div>
@@ -1214,6 +1251,17 @@ function DashboardPage({ user }: { user: SessionUser }) {
                       onChange={(e) => { setHideCompleted(e.target.checked); localStorage.setItem("hideCompleted", String(e.target.checked)); }} />
                     <span>Hide completed items on cards</span>
                   </label>
+                </div>
+                <div className={styles.settingsField}>
+                  <label className={styles.settingsLabel}>Note types</label>
+                  <span className={styles.settingsHint}>Show and create only selected types</span>
+                  {([["note", "Text Notes"], ["list", "Lists"], ["image", "Images"]] as const).map(([type, label]) => (
+                    <label key={type} className={styles.settingsCheckRow} style={{ marginTop: "0.375rem" }}>
+                      <input type="checkbox" checked={visibleTypes.has(type)}
+                        onChange={() => toggleVisibleType(type)} />
+                      <span>{label}</span>
+                    </label>
+                  ))}
                 </div>
               </div>
 
