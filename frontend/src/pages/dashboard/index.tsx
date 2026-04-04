@@ -641,8 +641,7 @@ function DashboardPage({ user }: { user: SessionUser }) {
       body: JSON.stringify(body),
     });
     if (res.ok) {
-      const updated = (await res.json()) as Item;
-      setItems((prev) => prev.map((i) => (i.id === updated.id ? updated : i)));
+      void fetchItems();
     }
   }
 
