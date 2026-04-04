@@ -2,19 +2,29 @@
 routes/admin.py — Admin-only endpoints: stats and app settings.
 """
 
-from datetime import datetime
+import platform
+import sys
+import time
+from datetime import datetime, timezone
+
+import fastapi
+import sqlalchemy
+import alembic
+import pydantic
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, field_validator
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app_settings import get_all_settings
 from auth import CurrentUser, Role, require_role
 from database import get_db
-from models import AppSetting, Item, User
+from models import AppSetting, Item, ItemShare, ItemType, User
 from passlib.context import CryptContext
 from routes.auth import _get_min_password_length, _check_password_length
+
+_START_TIME = time.time()
 
 _pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
@@ -202,3 +212,59 @@ async def delete_user(
     if user.sub == current_user.sub:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Cannot delete your own account")
     await db.delete(user)
+
+
+@router.get("/debug-export")
+async def debug_export(
+    current_user: CurrentUser = Depends(require_role(Role.admin)),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    """Return a sanitised debug snapshot for issue reporting."""
+    settings = await get_all_settings(db)
+
+    # Counts
+    user_count = (await db.execute(select(func.count()).select_from(User))).scalar_one()
+    item_count = (await db.execute(select(func.count()).select_from(Item))).scalar_one()
+    share_count = (await db.execute(select(func.count()).select_from(ItemShare))).scalar_one()
+    trashed_count = (await db.execute(select(func.count()).select_from(Item).where(Item.trashed == True))).scalar_one()
+    archived_count = (await db.execute(select(func.count()).select_from(Item).where(Item.archived == True))).scalar_one()
+
+    # Item type breakdown
+    type_rows = (await db.execute(
+        select(Item.item_type, func.count()).group_by(Item.item_type)
+    )).all()
+    item_types = {row[0].value: row[1] for row in type_rows}
+
+    # Current DB migration revision
+    try:
+        rev_result = await db.execute(text("SELECT version_num FROM alembic_version LIMIT 1"))
+        db_revision = rev_result.scalar_one_or_none() or "unknown"
+    except Exception:
+        db_revision = "unknown"
+
+    uptime_seconds = int(time.time() - _START_TIME)
+    uptime_str = f"{uptime_seconds // 3600}h {(uptime_seconds % 3600) // 60}m {uptime_seconds % 60}s"
+
+    return {
+        "generated_at": datetime.now(timezone.utc).isoformat(),
+        "server": {
+            "python": sys.version,
+            "platform": platform.platform(),
+            "fastapi": fastapi.__version__,
+            "sqlalchemy": sqlalchemy.__version__,
+            "alembic": alembic.__version__,
+            "pydantic": pydantic.__version__,
+            "uptime": uptime_str,
+            "db_revision": db_revision,
+        },
+        "settings": settings,
+        "stats": {
+            "users": user_count,
+            "items_total": item_count,
+            "items_active": item_count - trashed_count - archived_count,
+            "items_archived": archived_count,
+            "items_trashed": trashed_count,
+            "shares": share_count,
+            "item_types": item_types,
+        },
+    }

@@ -1571,6 +1571,91 @@ function DashboardPage({ user }: { user: SessionUser }) {
                 )}
               </div>
 
+              {/* Debug Export — admin only */}
+              {user.role === "admin" && (
+                <div className={styles.settingsSection}>
+                  <div className={styles.settingsSectionTitle}>Debug Export</div>
+                  <p className={styles.settingsHint} style={{ marginBottom: "0.75rem" }}>
+                    Download a sanitised snapshot of server state, settings, and statistics — paste into a GitHub issue for faster support. No passwords or note content are included.
+                  </p>
+                  <div className={styles.settingsBtnRow}>
+                    <button className={styles.btnAccent} onClick={() => void (async () => {
+                      const serverRes = await fetch("/api/admin/debug-export");
+                      if (!serverRes.ok) return;
+                      const server = (await serverRes.json()) as Record<string, unknown>;
+                      const client = {
+                        app_version: APP_VERSION,
+                        url: window.location.origin,
+                        user_agent: navigator.userAgent,
+                        viewport: `${window.innerWidth}x${window.innerHeight}`,
+                        screen: `${screen.width}x${screen.height}`,
+                        pwa: window.matchMedia("(display-mode: standalone)").matches,
+                        theme: localStorage.getItem("theme") ?? "system",
+                        language: navigator.language,
+                      };
+                      const s = server.server as Record<string, string>;
+                      const stats = server.stats as Record<string, unknown>;
+                      const settings = server.settings as Record<string, unknown>;
+                      const types = stats.item_types as Record<string, number> ?? {};
+                      const md = [
+                        "## Nota Debug Report",
+                        `**Generated:** ${server.generated_at as string}`,
+                        "",
+                        "### Client",
+                        `| Key | Value |`,
+                        `|-----|-------|`,
+                        ...Object.entries(client).map(([k, v]) => `| ${k} | ${String(v)} |`),
+                        "",
+                        "### Server",
+                        `| Key | Value |`,
+                        `|-----|-------|`,
+                        `| uptime | ${s.uptime} |`,
+                        `| db_revision | ${s.db_revision} |`,
+                        `| python | ${s.python} |`,
+                        `| platform | ${s.platform} |`,
+                        `| fastapi | ${s.fastapi} |`,
+                        `| sqlalchemy | ${s.sqlalchemy} |`,
+                        `| alembic | ${s.alembic} |`,
+                        `| pydantic | ${s.pydantic} |`,
+                        "",
+                        "### App Settings",
+                        `| Key | Value |`,
+                        `|-----|-------|`,
+                        ...Object.entries(settings).map(([k, v]) => `| ${k} | ${String(v)} |`),
+                        "",
+                        "### Statistics",
+                        `| Key | Value |`,
+                        `|-----|-------|`,
+                        `| users | ${stats.users} |`,
+                        `| items_total | ${stats.items_total} |`,
+                        `| items_active | ${stats.items_active} |`,
+                        `| items_archived | ${stats.items_archived} |`,
+                        `| items_trashed | ${stats.items_trashed} |`,
+                        `| shares | ${stats.shares} |`,
+                        ...Object.entries(types).map(([k, v]) => `| type:${k} | ${v} |`),
+                        "",
+                        "### Issue Description",
+                        "<!-- Describe the issue here -->",
+                        "",
+                        "### Steps to Reproduce",
+                        "1. ",
+                        "",
+                        "### Expected Behaviour",
+                        "",
+                        "### Actual Behaviour",
+                        "",
+                      ].join("\n");
+                      const blob = new Blob([md], { type: "text/markdown" });
+                      const a = document.createElement("a");
+                      a.href = URL.createObjectURL(blob);
+                      a.download = `nota-debug-${new Date().toISOString().slice(0, 10)}.md`;
+                      a.click();
+                      URL.revokeObjectURL(a.href);
+                    })()}>Download Debug Report</button>
+                  </div>
+                </div>
+              )}
+
               {/* Account */}
               <div className={styles.settingsSection}>
                 <div className={styles.settingsSectionTitle}>Account</div>
