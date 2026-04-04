@@ -1523,7 +1523,7 @@ function DashboardPage({ user }: { user: SessionUser }) {
         <div className={styles.modalOverlay} style={{ zIndex: 110 }} onClick={() => setLabelsModalItem(null)}>
           <div className={`${styles.settingsModal} ${styles.smallModal}`} onClick={(e) => e.stopPropagation()}>
             <div className={styles.settingsHeader}>
-              <h2>Labels</h2>
+              <h2 className={styles.settingsHeaderWithIcon}><IconLabel /> Labels</h2>
               <button className={styles.settingsClose} onClick={() => setLabelsModalItem(null)}>
                 <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
               </button>
@@ -1575,7 +1575,7 @@ function DashboardPage({ user }: { user: SessionUser }) {
         <div className={styles.modalOverlay} style={{ zIndex: 110 }} onClick={() => setShareModalItem(null)}>
           <div className={`${styles.settingsModal} ${styles.smallModal}`} onClick={(e) => e.stopPropagation()}>
             <div className={styles.settingsHeader}>
-              <h2>Share</h2>
+              <h2 className={styles.settingsHeaderWithIcon}><IconShare /> Share</h2>
               <button className={styles.settingsClose} onClick={() => setShareModalItem(null)}>
                 <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
               </button>
@@ -1795,11 +1795,14 @@ function DashboardPage({ user }: { user: SessionUser }) {
                 </div>
               )}
             </div>
-            {editingItem?.is_shared_with_me && (
-              <div className={styles.composeFooter}>
-                <p className={styles.sharedBadge}>Shared by {editingItem.owner_username}</p>
-              </div>
-            )}
+            <div className={styles.composeFooter}>
+              <span className={styles.editedDate}>
+                Edited {new Date(editingItem.updated_at).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })}
+              </span>
+              {editingItem.is_shared_with_me && (
+                <p className={styles.sharedBadge} style={{ marginTop: "0.25rem" }}>Shared by {editingItem.owner_username}</p>
+              )}
+            </div>
           </div>
         </div>
       )}

@@ -428,8 +428,9 @@
 }
 
 .cardMenuTitle {
-  font-size: 0.78rem;
-  color: var(--text-secondary);
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--text-primary);
   padding: 0 1.25rem 0.5rem;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -449,7 +450,7 @@
   align-items: center;
   gap: 0.875rem;
   width: 100%;
-  padding: 0.85rem 1.25rem;
+  padding: 0.6rem 1.25rem;
   background: none;
   border: none;
   color: var(--text-primary);
@@ -710,6 +711,13 @@
   /* Extra bottom padding so content isn't hidden behind the on-screen keyboard */
   padding-bottom: max(0.5rem, env(keyboard-inset-height, 0px));
   scroll-padding-bottom: 1rem;
+}
+
+.editedDate {
+  display: block;
+  font-size: 0.72rem;
+  color: var(--text-secondary);
+  text-align: center;
 }
 
 .composeFooter {
@@ -1076,6 +1084,11 @@
   font-size: 1.1rem;
   font-weight: 600;
   color: var(--text-primary);
+}
+.settingsHeaderWithIcon {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
 }
 
 .settingsClose {
