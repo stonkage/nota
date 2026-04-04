@@ -53,6 +53,7 @@ class UserListItem(BaseModel):
     email: str | None
     role: str
     display_name: str | None
+    avatar: str | None
     created_at: datetime
 
     class Config:

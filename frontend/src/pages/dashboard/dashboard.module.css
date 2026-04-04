@@ -364,6 +364,7 @@
   position: absolute;
   top: 0.375rem;
   right: 0.375rem;
+  z-index: 1;
   background: none;
   border: none;
   color: var(--text-secondary);
@@ -1317,6 +1318,7 @@
   font-weight: 700;
   font-size: 0.8rem;
   flex-shrink: 0;
+  object-fit: cover;
 }
 
 .userInfo {
@@ -1407,6 +1409,7 @@
   font-weight: 700;
   font-size: 1.1rem;
   flex-shrink: 0;
+  object-fit: cover;
 }
 
 .userEditHeaderInfo {
@@ -1829,7 +1832,8 @@
   font-size: 0.82rem;
   padding: 0.35rem 0.6rem;
   outline: none;
-  align-self: flex-start;
+  width: 100%;
+  max-width: 200px;
   cursor: pointer;
 }
 .codeLanguageSelect:focus { border-color: var(--accent); }

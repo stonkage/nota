@@ -115,6 +115,7 @@ interface ManagedUser {
   email: string | null;
   role: string;
   display_name: string | null;
+  avatar: string | null;
   created_at: string;
 }
 
@@ -1479,7 +1480,10 @@ function DashboardPage({ user }: { user: SessionUser }) {
                   <div className={styles.userList}>
                     {userList.map((u) => (
                       <div key={u.id} className={styles.userRow}>
-                        <span className={styles.userAvatar}>{(u.display_name ?? u.username)[0]?.toUpperCase()}</span>
+                        {u.avatar
+                          ? <img src={u.avatar} alt="" className={styles.userAvatar} />
+                          : <span className={styles.userAvatar}>{(u.display_name ?? u.username)[0]?.toUpperCase()}</span>
+                        }
                         <div className={styles.userInfo}>
                           <div className={styles.userRowName}>{u.display_name ?? u.username}</div>
                           <div className={styles.userRowMeta}>{u.email ?? u.sub}</div>
@@ -1673,7 +1677,10 @@ function DashboardPage({ user }: { user: SessionUser }) {
         <div className={styles.modalOverlay} style={{ zIndex: 120 }} onClick={() => setUserEditOpen(null)}>
           <div className={styles.userEditModal} onClick={(e) => e.stopPropagation()}>
             <div className={styles.userEditHeader}>
-              <span className={styles.userEditAvatar}>{(userEditOpen.display_name ?? userEditOpen.username)[0]?.toUpperCase()}</span>
+              {userEditOpen.avatar
+                ? <img src={userEditOpen.avatar} alt="" className={styles.userEditAvatar} />
+                : <span className={styles.userEditAvatar}>{(userEditOpen.display_name ?? userEditOpen.username)[0]?.toUpperCase()}</span>
+              }
               <div className={styles.userEditHeaderInfo}>
                 <div className={styles.userEditName}>{userEditOpen.display_name ?? userEditOpen.username}</div>
                 <div className={styles.userEditSub}>{userEditOpen.email ?? userEditOpen.sub}</div>
