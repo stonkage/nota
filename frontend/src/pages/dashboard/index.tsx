@@ -211,13 +211,11 @@ function DashboardPage({ user }: { user: SessionUser }) {
   const [editTitle, setEditTitle] = useState("");
   const [editNote, setEditNote] = useState("");
   const [editChecklist, setEditChecklist] = useState<{ text: string; checked: boolean }[]>([]);
-  // Ref so saveEdit always reads the latest checklist regardless of render timing
+  // Refs updated inside setters (not at render time) so saveEdit always reads the
+  // latest value even if React hasn't committed the re-render yet
   const editChecklistRef = useRef<{ text: string; checked: boolean }[]>([]);
-  editChecklistRef.current = editChecklist;
   const editTitleRef = useRef("");
-  editTitleRef.current = editTitle;
   const editNoteRef = useRef("");
-  editNoteRef.current = editNote;
   const [editLabels, setEditLabels] = useState<string[]>([]);
   const [editLabelInput, setEditLabelInput] = useState("");
 
@@ -562,9 +560,13 @@ function DashboardPage({ user }: { user: SessionUser }) {
 
   function openEdit(item: Item) {
     setEditingItem(item);
+    editTitleRef.current = item.title;
     setEditTitle(item.title);
+    editNoteRef.current = item.content ?? "";
     setEditNote(item.content ?? "");
-    setEditChecklist(item.checklist_items.map((ci) => ({ text: ci.text, checked: ci.checked })));
+    const cl = item.checklist_items.map((ci) => ({ text: ci.text, checked: ci.checked }));
+    editChecklistRef.current = cl;
+    setEditChecklist(cl);
     setEditLabels(item.labels ?? []);
     setEditLabelInput("");
   }
@@ -1624,7 +1626,7 @@ function DashboardPage({ user }: { user: SessionUser }) {
                 className={styles.titleInput}
                 placeholder="Title"
                 value={editTitle}
-                onChange={(e) => setEditTitle(e.target.value)}
+                onChange={(e) => { editTitleRef.current = e.target.value; setEditTitle(e.target.value); }}
                 autoFocus
               />
               {editingItem.item_type === "note" ? (
@@ -1632,7 +1634,7 @@ function DashboardPage({ user }: { user: SessionUser }) {
                   className={styles.contentInput}
                   placeholder="Note…"
                   value={editNote}
-                  onChange={(e) => setEditNote(e.target.value)}
+                  onChange={(e) => { editNoteRef.current = e.target.value; setEditNote(e.target.value); }}
                   rows={5}
                 />
               ) : (
@@ -1642,35 +1644,41 @@ function DashboardPage({ user }: { user: SessionUser }) {
                       <input
                         type="checkbox"
                         checked={ci.checked}
-                        onChange={(e) =>
-                          setEditChecklist((d) =>
-                            d.map((x, j) => (j === i ? { ...x, checked: e.target.checked } : x))
-                          )
-                        }
+                        onChange={(e) => {
+                          const checked = e.target.checked;
+                          setEditChecklist((d) => {
+                            const next = d.map((x, j) => (j === i ? { ...x, checked } : x));
+                            editChecklistRef.current = next;
+                            return next;
+                          });
+                        }}
                       />
                       <input
                         className={styles.checklistInput}
                         value={ci.text}
-                        onChange={(e) =>
-                          setEditChecklist((d) =>
-                            d.map((x, j) => (j === i ? { ...x, text: e.target.value } : x))
-                          )
-                        }
+                        onChange={(e) => {
+                          const text = e.target.value;
+                          setEditChecklist((d) => {
+                            const next = d.map((x, j) => (j === i ? { ...x, text } : x));
+                            editChecklistRef.current = next;
+                            return next;
+                          });
+                        }}
                         onKeyDown={(e) => {
                           if (e.key === "Enter") {
                             e.preventDefault();
-                            setEditChecklist((d) => [...d, { text: "", checked: false }]);
+                            setEditChecklist((d) => { const next = [...d, { text: "", checked: false }]; editChecklistRef.current = next; return next; });
                           }
                           if (e.key === "Backspace" && !ci.text && editChecklist.length > 1) {
                             e.preventDefault();
-                            setEditChecklist((d) => d.filter((_, j) => j !== i));
+                            setEditChecklist((d) => { const next = d.filter((_, j) => j !== i); editChecklistRef.current = next; return next; });
                           }
                         }}
                       />
                       {editChecklist.length > 1 && (
                         <button
                           className={styles.checklistRemove}
-                          onClick={() => setEditChecklist((d) => d.filter((_, j) => j !== i))}
+                          onClick={() => setEditChecklist((d) => { const next = d.filter((_, j) => j !== i); editChecklistRef.current = next; return next; })}
                         >
                           ✕
                         </button>
@@ -1680,7 +1688,7 @@ function DashboardPage({ user }: { user: SessionUser }) {
                   <button
                     className={styles.btnGhost}
                     style={{ fontSize: "0.8rem", padding: "0.25rem 0.5rem" }}
-                    onClick={() => setEditChecklist((d) => [...d, { text: "", checked: false }])}
+                    onClick={() => setEditChecklist((d) => { const next = [...d, { text: "", checked: false }]; editChecklistRef.current = next; return next; })}
                   >
                     + Add item
                   </button>
