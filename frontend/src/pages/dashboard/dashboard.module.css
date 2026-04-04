@@ -356,18 +356,27 @@
 
 /* ── Card actions ────────────────────────────────────────────────────────── */
 
-.cardActions {
-  display: none;
-  gap: 0.125rem;
-  margin-top: 0.5rem;
-  padding-top: 0.375rem;
-  border-top: 1px solid rgba(255,255,255,0.06);
-  justify-content: flex-end;
+.cardMenuBtn {
+  position: absolute;
+  top: 0.375rem;
+  right: 0.375rem;
+  background: none;
+  border: none;
+  color: var(--text-secondary);
+  padding: 0.3rem;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.15s, background 0.15s;
 }
-.card:hover .cardActions { display: flex; }
+.card:hover .cardMenuBtn { opacity: 1; }
+.cardMenuBtn:hover { background: rgba(255,255,255,0.15); color: var(--text-primary); }
 
 @media (max-width: 768px) {
-  .cardActions { display: flex; }
+  .cardMenuBtn { opacity: 1; }
 }
 
 .iconBtn {
@@ -385,6 +394,73 @@
 .iconBtn:hover { color: var(--text-primary); background: rgba(255,255,255,0.1); }
 .iconBtnActive { color: var(--accent); }
 .iconBtnDanger:hover { color: var(--danger); }
+
+/* ── Card action drawer ───────────────────────────────────────────────────── */
+
+.cardMenuOverlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0,0,0,0.45);
+  z-index: 200;
+  display: flex;
+  align-items: flex-end;
+}
+
+.cardMenuSheet {
+  width: 100%;
+  background: var(--bg-card);
+  border-radius: 16px 16px 0 0;
+  padding: 0.5rem 0 1.5rem;
+  animation: sheetUp 0.22s cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+.cardMenuHandle {
+  width: 36px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--border);
+  margin: 0.5rem auto 0.75rem;
+}
+
+.cardMenuTitle {
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+  padding: 0 1.25rem 0.5rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 0.25rem;
+}
+
+.cardMenuItem {
+  display: flex;
+  align-items: center;
+  gap: 0.875rem;
+  width: 100%;
+  padding: 0.85rem 1.25rem;
+  background: none;
+  border: none;
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 0.95rem;
+  cursor: pointer;
+  text-align: left;
+  transition: background 0.12s;
+}
+.cardMenuItem:hover { background: var(--bg-hover); }
+.cardMenuItemDanger { color: var(--danger); }
+.cardMenuItemActive { color: var(--accent); }
+
+@media (min-width: 640px) {
+  .cardMenuOverlay { align-items: center; justify-content: center; }
+  .cardMenuSheet {
+    width: min(320px, 95vw);
+    border-radius: 12px;
+    animation: scaleIn 0.18s cubic-bezier(0.32, 0.72, 0, 1);
+  }
+  .cardMenuHandle { display: none; }
+}
 
 /* ── FAB ─────────────────────────────────────────────────────────────────── */
 
@@ -1236,9 +1312,16 @@
 .userEditFooter {
   display: flex;
   justify-content: flex-end;
+  flex-wrap: wrap;
   gap: 0.5rem;
   padding: 0.75rem 1.25rem 1.25rem;
   border-top: 1px solid var(--border);
+}
+
+@media (max-width: 400px) {
+  .userEditFooter { flex-direction: column; }
+  .userEditFooter .btnGhost,
+  .userEditFooter .btnAccent { width: 100%; justify-content: center; }
 }
 
 .settingsCheckRow {

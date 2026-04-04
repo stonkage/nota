@@ -155,6 +155,8 @@ function DashboardPage({ user }: { user: SessionUser }) {
   const profileClose = useCloseModal(200);
   const settingsClose = useCloseModal(200);
 
+  const [cardMenuOpen, setCardMenuOpen] = useState<Item | null>(null);
+
   // User management (admin)
   const [userList, setUserList] = useState<ManagedUser[]>([]);
   const [userMgmtMsg, setUserMgmtMsg] = useState<{ id: number; ok: boolean; text: string } | null>(null);
@@ -911,6 +913,7 @@ function DashboardPage({ user }: { user: SessionUser }) {
                         onEdit={openEdit}
                         onLabelClick={setActiveFilter}
                         onToggleCheck={toggleChecklistItem}
+                        onMenu={(item) => setCardMenuOpen(item)}
                       />
                     ))}
                   </div>
@@ -935,6 +938,7 @@ function DashboardPage({ user }: { user: SessionUser }) {
                       onEdit={openEdit}
                       onLabelClick={setActiveFilter}
                       onToggleCheck={toggleChecklistItem}
+                      onMenu={(item) => setCardMenuOpen(item)}
                     />
                   ))}
                 </div>
@@ -959,6 +963,7 @@ function DashboardPage({ user }: { user: SessionUser }) {
                         onEdit={openEdit}
                         onLabelClick={setActiveFilter}
                         onToggleCheck={toggleChecklistItem}
+                        onMenu={(item) => setCardMenuOpen(item)}
                       />
                     ))}
                   </div>
@@ -979,6 +984,7 @@ function DashboardPage({ user }: { user: SessionUser }) {
                         onEdit={openEdit}
                         onLabelClick={setActiveFilter}
                         onToggleCheck={toggleChecklistItem}
+                        onMenu={(item) => setCardMenuOpen(item)}
                       />
                     ))}
                   </div>
@@ -1309,6 +1315,43 @@ function DashboardPage({ user }: { user: SessionUser }) {
               <button className={styles.btnGhost} onClick={() => setUserEditOpen(null)}>Cancel</button>
               <button className={styles.btnAccent} onClick={() => void changeUserRole(userEditOpen.id, userEditRole)}>Save role</button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── Card action drawer ── */}
+      {cardMenuOpen && (
+        <div className={styles.cardMenuOverlay} onClick={() => setCardMenuOpen(null)}>
+          <div className={styles.cardMenuSheet} onClick={(e) => e.stopPropagation()}>
+            <div className={styles.cardMenuHandle} />
+            <div className={styles.cardMenuTitle}>
+              {cardMenuOpen.title || (cardMenuOpen.item_type === "list" ? "List" : "Note")}
+            </div>
+            {cardMenuOpen.trashed || cardMenuOpen.archived ? (
+              <>
+                <button className={styles.cardMenuItem} onClick={() => { const item = cardMenuOpen; setCardMenuOpen(null); void (item.trashed ? restoreItem : unarchiveItem)(item.id); }}>
+                  <IconRestore /> {cardMenuOpen.trashed ? "Restore from trash" : "Unarchive"}
+                </button>
+                <button className={`${styles.cardMenuItem} ${styles.cardMenuItemDanger}`} onClick={() => { const id = cardMenuOpen.id; setCardMenuOpen(null); void (cardMenuOpen.trashed ? permanentlyDelete : deleteItem)(id); }}>
+                  <IconTrash /> {cardMenuOpen.trashed ? "Delete permanently" : "Move to trash"}
+                </button>
+              </>
+            ) : (
+              <>
+                <button className={styles.cardMenuItem} onClick={() => { const item = cardMenuOpen; setCardMenuOpen(null); openEdit(item); }}>
+                  <IconEdit /> Edit
+                </button>
+                <button className={`${styles.cardMenuItem} ${cardMenuOpen.pinned ? styles.cardMenuItemActive : ""}`} onClick={() => { const item = cardMenuOpen; setCardMenuOpen(null); void togglePin(item); }}>
+                  <IconPin active={cardMenuOpen.pinned} /> {cardMenuOpen.pinned ? "Unpin" : "Pin"}
+                </button>
+                <button className={styles.cardMenuItem} onClick={() => { const id = cardMenuOpen.id; setCardMenuOpen(null); void archiveItem(id); }}>
+                  <IconArchive /> Archive
+                </button>
+                <button className={`${styles.cardMenuItem} ${styles.cardMenuItemDanger}`} onClick={() => { const id = cardMenuOpen.id; setCardMenuOpen(null); void deleteItem(id); }}>
+                  <IconTrash /> Move to trash
+                </button>
+              </>
+            )}
           </div>
         </div>
       )}
@@ -1683,6 +1726,7 @@ function NoteCard({
   onEdit,
   onLabelClick,
   onToggleCheck,
+  onMenu,
 }: {
   item: Item;
   canEdit: boolean;
@@ -1695,6 +1739,7 @@ function NoteCard({
   onEdit: (item: Item) => void;
   onLabelClick: (label: string) => void;
   onToggleCheck: (item: Item, index: number) => void;
+  onMenu: (item: Item) => void;
 }) {
   const bg = CARD_COLORS[item.color] ?? CARD_COLORS.default;
 
@@ -1704,6 +1749,17 @@ function NoteCard({
       style={{ background: bg, opacity: trashed ? 0.75 : 1 }}
       onClick={() => !trashed && canEdit && onEdit(item)}
     >
+      {canEdit && (
+        <button
+          className={styles.cardMenuBtn}
+          title="Actions"
+          onClick={(e) => { e.stopPropagation(); onMenu(item); }}
+        >
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor">
+            <path d="M12 8c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm0 2c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0 6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z"/>
+          </svg>
+        </button>
+      )}
       {item.title && <h3 className={styles.cardTitle}>{item.title}</h3>}
       {item.item_type === "image" && item.content && (
         <img src={item.content} alt={item.title || "image"} className={styles.cardImage} />
@@ -1717,7 +1773,7 @@ function NoteCard({
             <li
               key={i}
               className={`${styles.checklistCardItem} ${ci.checked ? styles.checked : ""}`}
-              onPointerDown={(e) => { e.stopPropagation(); e.preventDefault(); if (canEdit) onToggleCheck(item, i); }}
+              onDoubleClick={(e) => { e.stopPropagation(); if (canEdit) onToggleCheck(item, i); }}
               onClick={(e) => e.stopPropagation()}
             >
               <span className={styles.checkboxIcon}>
@@ -1753,70 +1809,6 @@ function NoteCard({
               {l}
             </span>
           ))}
-        </div>
-      )}
-      {canEdit && (
-        <div className={styles.cardActions}>
-          {trashed || archived ? (
-            <>
-              <button
-                className={styles.iconBtn}
-                title={trashed ? "Restore from trash" : "Unarchive"}
-                onClick={(e) => { e.stopPropagation(); onRestore?.(item.id); }}
-              >
-                <IconRestore />
-              </button>
-              {trashed && (
-                <button
-                  className={`${styles.iconBtn} ${styles.iconBtnDanger}`}
-                  title="Delete permanently"
-                  onClick={(e) => { e.stopPropagation(); onDelete(item.id); }}
-                >
-                  <IconTrash />
-                </button>
-              )}
-              {archived && (
-                <button
-                  className={styles.iconBtn}
-                  title="Move to trash"
-                  onClick={(e) => { e.stopPropagation(); onDelete(item.id); }}
-                >
-                  <IconTrash />
-                </button>
-              )}
-            </>
-          ) : (
-            <>
-              <button
-                className={styles.iconBtn}
-                title="Edit"
-                onClick={(e) => { e.stopPropagation(); onEdit(item); }}
-              >
-                <IconEdit />
-              </button>
-              <button
-                className={`${styles.iconBtn} ${item.pinned ? styles.iconBtnActive : ""}`}
-                title={item.pinned ? "Unpin" : "Pin"}
-                onClick={(e) => { e.stopPropagation(); onPin(item); }}
-              >
-                <IconPin active={item.pinned} />
-              </button>
-              <button
-                className={styles.iconBtn}
-                title="Archive"
-                onClick={(e) => { e.stopPropagation(); onArchive?.(item.id); }}
-              >
-                <IconArchive />
-              </button>
-              <button
-                className={styles.iconBtn}
-                title="Move to trash"
-                onClick={(e) => { e.stopPropagation(); onDelete(item.id); }}
-              >
-                <IconTrash />
-              </button>
-            </>
-          )}
         </div>
       )}
     </article>
