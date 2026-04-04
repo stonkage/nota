@@ -38,6 +38,8 @@ class ItemType(PyEnum):
     note = "note"
     list = "list"
     image = "image"
+    drawing = "drawing"
+    code = "code"
 
 
 class User(Base):
@@ -74,6 +76,7 @@ class Item(Base):
     trashed = Column(Boolean, nullable=False, default=False)
     trashed_at = Column(DateTime(timezone=True), nullable=True)
     labels = Column(ARRAY(String), nullable=False, server_default="{}", default=list)
+    code_language = Column(String(50), nullable=True)
     created_at = Column(DateTime(timezone=True), default=_now, nullable=False)
     updated_at = Column(DateTime(timezone=True), default=_now, onupdate=_now, nullable=False)
 
@@ -98,6 +101,19 @@ class ItemShare(Base):
     can_edit = Column(Boolean, nullable=False, default=True)
 
     item = relationship("Item", back_populates="shares")
+    user = relationship("User")
+
+
+class UserLabel(Base):
+    """Per-user label colour registry."""
+
+    __tablename__ = "user_labels"
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    name = Column(String(100), nullable=False)
+    color = Column(String(30), nullable=False, default="#fbbc04")
+
     user = relationship("User")
 
 

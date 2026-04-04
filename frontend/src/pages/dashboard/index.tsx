@@ -3,6 +3,7 @@ import { useEffect, useState, useCallback, useRef } from "react";
 import { withAuth } from "@/lib/auth";
 import type { SessionUser } from "@/lib/auth";
 import styles from "./dashboard.module.css";
+import { APP_VERSION } from "@/generated/version";
 
 type TextSize = "small" | "medium" | "large";
 const TEXT_SIZE_MAP: Record<TextSize, string> = { small: "14px", medium: "16px", large: "18px" };
@@ -73,13 +74,14 @@ interface Item {
   id: number;
   title: string;
   content: string | null;
-  item_type: "note" | "list" | "image";
+  item_type: "note" | "list" | "image" | "drawing" | "code";
   color: string;
   pinned: boolean;
   archived: boolean;
   trashed: boolean;
   trashed_at: string | null;
   labels: string[];
+  code_language: string | null;
   checklist_items: ChecklistItem[];
   shares: ShareInfo[];
   is_shared_with_me: boolean;
@@ -101,6 +103,8 @@ const CARD_COLORS: Record<string, string> = {
   brown:   "var(--card-brown)",
   grey:    "var(--card-grey)",
 };
+
+const LABEL_PALETTE = ["#fbbc04","#f28b82","#81c995","#8ab4f8","#d7aefb","#a8f0e6","#fdcfe8","#fc9c4a"];
 
 // ── Types ─────────────────────────────────────────────────────────────────
 
@@ -193,7 +197,7 @@ function DashboardPage({ user }: { user: SessionUser }) {
   const [theme, setTheme] = useState<"dark" | "light">("dark");
   const [confettiEnabled, setConfettiEnabled] = useState(true);
   const [hideCompleted, setHideCompleted] = useState(false);
-  const [visibleTypes, setVisibleTypes] = useState<Set<string>>(new Set(["note", "list", "image"]));
+  const [visibleTypes, setVisibleTypes] = useState<Set<string>>(new Set(["note", "list", "image", "drawing", "code"]));
   const [textSize, setTextSize] = useState<TextSize>("medium");
   const [accentColor, setAccentColor] = useState(ACCENT_COLORS[0].color);
   const [backupIncludeTrashed, setBackupIncludeTrashed] = useState(false);
@@ -202,7 +206,7 @@ function DashboardPage({ user }: { user: SessionUser }) {
 
   // Compose modal
   const [composing, setComposing] = useState(false);
-  const [composeType, setComposeType] = useState<"note" | "list" | "image">("note");
+  const [composeType, setComposeType] = useState<"note" | "list" | "image" | "drawing" | "code">("note");
   const [newTitle, setNewTitle] = useState("");
   const [newNote, setNewNote] = useState("");
   const [checklistDraft, setChecklistDraft] = useState<{ text: string; checked: boolean }[]>([
@@ -229,11 +233,74 @@ function DashboardPage({ user }: { user: SessionUser }) {
   const [shareInput, setShareInput] = useState("");
   const [shareMsg, setShareMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
+  // Label colours
+  const [labelColors, setLabelColors] = useState<Record<string, string>>({});
+
+  // Drawing
+  const drawingCanvasRef = useRef<HTMLCanvasElement>(null);
+  const isDrawingRef = useRef(false);
+  const lastDrawPosRef = useRef<{ x: number; y: number } | null>(null);
+  const [drawingTool, setDrawingTool] = useState<"pen" | "eraser">("pen");
+  const [drawingColor, setDrawingColor] = useState("#202124");
+  const [drawingStroke, setDrawingStroke] = useState(3);
+
+  // Code snippet
+  const [codeLanguage, setCodeLanguage] = useState("javascript");
+
   const canEdit = user.role === "editor" || user.role === "admin";
 
   // Scroll input into view when keyboard opens on mobile/PWA
   function onInputFocus(e: React.FocusEvent<HTMLInputElement | HTMLTextAreaElement>) {
     setTimeout(() => e.target.scrollIntoView({ behavior: "smooth", block: "center" }), 150);
+  }
+
+  // ── Drawing canvas helpers ───────────────────────────────────────────────
+  function getCanvasPos(canvas: HTMLCanvasElement, e: React.PointerEvent) {
+    const rect = canvas.getBoundingClientRect();
+    return {
+      x: (e.clientX - rect.left) * (canvas.width / rect.width),
+      y: (e.clientY - rect.top) * (canvas.height / rect.height),
+    };
+  }
+  function onDrawStart(e: React.PointerEvent<HTMLCanvasElement>) {
+    const canvas = e.currentTarget;
+    canvas.setPointerCapture(e.pointerId);
+    isDrawingRef.current = true;
+    lastDrawPosRef.current = getCanvasPos(canvas, e);
+  }
+  function onDrawMove(e: React.PointerEvent<HTMLCanvasElement>) {
+    if (!isDrawingRef.current) return;
+    const canvas = e.currentTarget;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    const pos = getCanvasPos(canvas, e);
+    const last = lastDrawPosRef.current!;
+    ctx.globalCompositeOperation = drawingTool === "eraser" ? "destination-out" : "source-over";
+    ctx.strokeStyle = drawingColor;
+    ctx.lineWidth = drawingTool === "eraser" ? drawingStroke * 5 : drawingStroke;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    ctx.beginPath();
+    ctx.moveTo(last.x, last.y);
+    ctx.lineTo(pos.x, pos.y);
+    ctx.stroke();
+    lastDrawPosRef.current = pos;
+  }
+  function onDrawEnd() {
+    isDrawingRef.current = false;
+    lastDrawPosRef.current = null;
+  }
+  function clearDrawingCanvas() {
+    const canvas = drawingCanvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+  }
+  function getDrawingDataUrl(): string {
+    return drawingCanvasRef.current?.toDataURL("image/png") ?? "";
   }
 
   const fetchItems = useCallback(async () => {
@@ -256,6 +323,51 @@ function DashboardPage({ user }: { user: SessionUser }) {
       }
     }).catch(() => { /* ignore */ });
   }, []);
+
+  // Fetch label colours
+  useEffect(() => {
+    fetch("/api/me/labels")
+      .then((r) => r.ok ? r.json() : [])
+      .then((data: { name: string; color: string }[]) => {
+        const map: Record<string, string> = {};
+        data.forEach((l) => { map[l.name] = l.color; });
+        setLabelColors(map);
+      })
+      .catch(() => {});
+  }, []);
+
+  // Init drawing canvas when compose switches to drawing
+  useEffect(() => {
+    if (composeType === "drawing") {
+      const canvas = drawingCanvasRef.current;
+      if (!canvas) return;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return;
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+    }
+  }, [composeType]);
+
+  // Load drawing when editing a drawing note
+  useEffect(() => {
+    if (editingItem?.item_type === "drawing") {
+      const canvas = drawingCanvasRef.current;
+      if (!canvas) return;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return;
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      if (editingItem.content) {
+        const img = new Image();
+        img.onload = () => ctx.drawImage(img, 0, 0);
+        img.src = editingItem.content;
+      }
+    }
+    if (editingItem?.item_type === "code") {
+      setCodeLanguage(editingItem.code_language ?? "javascript");
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editingItem?.id]);
 
   // Apply saved preferences on mount
   useEffect(() => {
@@ -530,6 +642,7 @@ function DashboardPage({ user }: { user: SessionUser }) {
       setChecklistDraft([{ text: "", checked: false }]);
       setComposeLabels([]);
       setComposeLabelInput("");
+      setCodeLanguage("javascript");
     });
   }
 
@@ -543,29 +656,23 @@ function DashboardPage({ user }: { user: SessionUser }) {
     if (composeType === "note" && !newNote.trim() && !newTitle.trim()) return;
     if (composeType === "image" && !newNote) return;
 
-    const body =
-      composeType === "list"
-        ? {
-            title: newTitle,
-            item_type: "list" as const,
-            labels: composeLabels,
-            checklist_items: checklistDraft
-              .filter((ci) => ci.text.trim())
-              .map((ci, i) => ({ text: ci.text, checked: ci.checked, position: i })),
-          }
-        : {
-            title: newTitle,
-            content: newNote,
-            item_type: composeType as "note" | "image",
-            labels: composeLabels,
-          };
-
-    if (
-      composeType === "list" &&
-      !(body as { checklist_items?: unknown[] }).checklist_items?.length &&
-      !newTitle.trim()
-    )
-      return;
+    let body: Record<string, unknown>;
+    if (composeType === "list") {
+      const checklist_items = checklistDraft
+        .filter((ci) => ci.text.trim())
+        .map((ci, i) => ({ text: ci.text, checked: ci.checked, position: i }));
+      if (!checklist_items.length && !newTitle.trim()) return;
+      body = { title: newTitle, item_type: "list", labels: composeLabels, checklist_items };
+    } else if (composeType === "drawing") {
+      const dataUrl = getDrawingDataUrl();
+      if (!dataUrl && !newTitle.trim()) return;
+      body = { title: newTitle, content: dataUrl, item_type: "drawing", labels: composeLabels };
+    } else if (composeType === "code") {
+      if (!newNote.trim() && !newTitle.trim()) return;
+      body = { title: newTitle, content: newNote, item_type: "code", labels: composeLabels, code_language: codeLanguage };
+    } else {
+      body = { title: newTitle, content: newNote, item_type: composeType, labels: composeLabels };
+    }
 
     const res = await fetch("/api/items", {
       method: "POST",
@@ -653,15 +760,21 @@ function DashboardPage({ user }: { user: SessionUser }) {
     const currentNote = editNoteRef.current;
     const snapshot = editingItem;
 
-    const body =
-      snapshot.item_type === "list"
-        ? {
-            title: currentTitle,
-            checklist_items: currentChecklist
-              .filter((ci) => ci.text.trim())
-              .map((ci, i) => ({ text: ci.text, checked: ci.checked, position: i })),
-          }
-        : { title: currentTitle, content: currentNote };
+    let body: Record<string, unknown>;
+    if (snapshot.item_type === "list") {
+      body = {
+        title: currentTitle,
+        checklist_items: currentChecklist
+          .filter((ci) => ci.text.trim())
+          .map((ci, i) => ({ text: ci.text, checked: ci.checked, position: i })),
+      };
+    } else if (snapshot.item_type === "drawing") {
+      body = { title: currentTitle, content: getDrawingDataUrl() };
+    } else if (snapshot.item_type === "code") {
+      body = { title: currentTitle, content: currentNote, code_language: codeLanguage };
+    } else {
+      body = { title: currentTitle, content: currentNote };
+    }
 
     // Optimistic update so the card reflects changes immediately
     setItems((prev) => prev.map((i) => {
@@ -996,7 +1109,7 @@ function DashboardPage({ user }: { user: SessionUser }) {
               <IconSettings /> Settings
             </button>
           </nav>
-          <div className={styles.drawerVersion}>v1.0.0</div>
+          <div className={styles.drawerVersion}>v{APP_VERSION}</div>
           <div className={styles.drawerFooter}>
             <button className={styles.avatarBtn} onClick={() => void openProfile()} title="Edit profile">
               <span className={styles.avatar} style={{ overflow: "hidden" }}>
@@ -1005,10 +1118,10 @@ function DashboardPage({ user }: { user: SessionUser }) {
                   : (profile?.display_name ?? user.username)[0]?.toUpperCase()}
               </span>
             </button>
-            <div style={{ cursor: "default" }}>
-              <div style={{ fontWeight: 500, fontSize: "0.9rem" }}>{profile?.display_name ?? user.username}</div>
+            <button style={{ background: "none", border: "none", padding: 0, cursor: "pointer", textAlign: "left" }} onClick={() => void openProfile()}>
+              <div style={{ fontWeight: 500, fontSize: "0.9rem", color: "var(--text-primary)" }}>{profile?.display_name ?? user.username}</div>
               <div style={{ color: "var(--text-secondary)", fontSize: "0.75rem" }}>{user.role}</div>
-            </div>
+            </button>
             <a href="/auth/logout" className={styles.logoutBtn} title="Sign out">
               <IconLogout />
             </a>
@@ -1042,6 +1155,7 @@ function DashboardPage({ user }: { user: SessionUser }) {
                         onLabelClick={setActiveFilter}
                         hideCompleted={hideCompleted}
                         onToggleCheck={toggleChecklistItem}
+                        labelColors={labelColors}
                         onMenu={(item) => setCardMenuOpen(item)}
                       />
                     ))}
@@ -1093,6 +1207,7 @@ function DashboardPage({ user }: { user: SessionUser }) {
                         onLabelClick={setActiveFilter}
                         hideCompleted={hideCompleted}
                         onToggleCheck={toggleChecklistItem}
+                        labelColors={labelColors}
                         onMenu={(item) => setCardMenuOpen(item)}
                       />
                     ))}
@@ -1115,6 +1230,7 @@ function DashboardPage({ user }: { user: SessionUser }) {
                         onLabelClick={setActiveFilter}
                         hideCompleted={hideCompleted}
                         onToggleCheck={toggleChecklistItem}
+                        labelColors={labelColors}
                         onMenu={(item) => setCardMenuOpen(item)}
                       />
                     ))}
@@ -1138,6 +1254,16 @@ function DashboardPage({ user }: { user: SessionUser }) {
             <div className={`${styles.fabGroup}${fabClose.closing ? ` ${styles.fabClosing}` : ""}`}>
               {fabOpen && (
                 <>
+                  {visibleTypes.has("code") && (
+                    <button className={styles.fabSub} onClick={() => { setComposeType("code"); setComposing(true); fabClose.close(() => setFabOpen(false)); }}>
+                      <IconCode /><span className={styles.fabLabel}>Code</span>
+                    </button>
+                  )}
+                  {visibleTypes.has("drawing") && (
+                    <button className={styles.fabSub} onClick={() => { setComposeType("drawing"); setComposing(true); fabClose.close(() => setFabOpen(false)); }}>
+                      <IconDrawing /><span className={styles.fabLabel}>Drawing</span>
+                    </button>
+                  )}
                   {visibleTypes.has("image") && (
                     <button className={styles.fabSub} onClick={() => { setComposeType("image"); setComposing(true); fabClose.close(() => setFabOpen(false)); }}>
                       <IconImage /><span className={styles.fabLabel}>Image</span>
@@ -1158,7 +1284,7 @@ function DashboardPage({ user }: { user: SessionUser }) {
               <button className={`${styles.fab} ${fabOpen ? styles.fabRotated : ""}`} title="New item" onClick={() => {
                 if (fabOpen) { fabClose.close(() => setFabOpen(false)); return; }
                 if (visibleTypes.size === 1) {
-                  const only = [...visibleTypes][0] as "note" | "list" | "image";
+                  const only = [...visibleTypes][0] as "note" | "list" | "image" | "drawing" | "code";
                   setComposeType(only); setComposing(true);
                 } else { setFabOpen(true); }
               }}>
@@ -1271,11 +1397,11 @@ function DashboardPage({ user }: { user: SessionUser }) {
                 <div className={styles.settingsField}>
                   <label className={styles.settingsLabel}>Note types</label>
                   <span className={styles.settingsHint}>Show and create only selected types</span>
-                  {([["note", "Text Notes"], ["list", "Lists"], ["image", "Images"]] as const).map(([type, label]) => (
+                  {(["note", "list", "image", "drawing", "code"] as const).map((type) => (
                     <label key={type} className={styles.settingsCheckRow} style={{ marginTop: "0.375rem" }}>
                       <input type="checkbox" checked={visibleTypes.has(type)}
                         onChange={() => toggleVisibleType(type)} />
-                      <span>{label}</span>
+                      <span>{{ note: "Text Notes", list: "Lists", image: "Images", drawing: "Drawings", code: "Code Snippets" }[type]}</span>
                     </label>
                   ))}
                 </div>
@@ -1550,10 +1676,22 @@ function DashboardPage({ user }: { user: SessionUser }) {
             <div className={styles.settingsBody}>
               <div className={styles.labelRow}>
                 {labelsModalList.map((l) => (
-                  <span key={l} className={styles.labelChip}>
-                    {l}
-                    <button onClick={() => setLabelsModalList((p) => p.filter((x) => x !== l))}>✕</button>
-                  </span>
+                  <div key={l} className={styles.labelChipRow}>
+                    <span className={styles.labelChip} style={{ background: labelColors[l] ?? "var(--accent)", color: "#202124" }}>
+                      {l}
+                      <button onClick={() => setLabelsModalList((p) => p.filter((x) => x !== l))}>✕</button>
+                    </span>
+                    <div className={styles.labelColorPicker}>
+                      {LABEL_PALETTE.map((c) => (
+                        <button key={c} className={`${styles.labelColorDot} ${(labelColors[l] ?? LABEL_PALETTE[0]) === c ? styles.labelColorDotActive : ""}`}
+                          style={{ background: c }}
+                          onClick={() => {
+                            setLabelColors((prev) => ({ ...prev, [l]: c }));
+                            void fetch("/api/me/labels", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: l, color: c }) });
+                          }} />
+                      ))}
+                    </div>
+                  </div>
                 ))}
                 <div className={styles.labelInputRow}>
                   <input
@@ -1670,6 +1808,39 @@ function DashboardPage({ user }: { user: SessionUser }) {
                   <button className={styles.btnGhost} style={{ fontSize: "0.8rem", padding: "0.25rem 0.5rem" }}
                     onClick={() => setChecklistDraft((d) => [...d, { text: "", checked: false }])}>+ Add item</button>
                 </div>
+              ) : composeType === "drawing" ? (
+                <div className={styles.drawingArea}>
+                  <div className={styles.drawingToolbar}>
+                    <button className={`${styles.drawingToolBtn} ${drawingTool === "pen" ? styles.drawingToolActive : ""}`} onClick={() => setDrawingTool("pen")} title="Pen"><IconPen /></button>
+                    <button className={`${styles.drawingToolBtn} ${drawingTool === "eraser" ? styles.drawingToolActive : ""}`} onClick={() => setDrawingTool("eraser")} title="Eraser"><IconEraser /></button>
+                    <div className={styles.drawingColors}>
+                      {["#202124","#f28b82","#fbbc04","#81c995","#8ab4f8","#d7aefb","#ffffff"].map((c) => (
+                        <button key={c} className={`${styles.drawingColorDot} ${drawingColor === c ? styles.drawingColorDotActive : ""}`}
+                          style={{ background: c }} onClick={() => { setDrawingColor(c); setDrawingTool("pen"); }} />
+                      ))}
+                    </div>
+                    <input type="range" min={1} max={20} value={drawingStroke} onChange={(e) => setDrawingStroke(Number(e.target.value))} className={styles.drawingStrokeSlider} title="Stroke size" />
+                    <button className={styles.btnGhost} style={{ fontSize: "0.75rem", padding: "0.2rem 0.5rem" }} onClick={clearDrawingCanvas}>Clear</button>
+                  </div>
+                  <canvas ref={drawingCanvasRef} width={600} height={400} className={styles.drawingCanvas}
+                    onPointerDown={onDrawStart} onPointerMove={onDrawMove} onPointerUp={onDrawEnd} onPointerLeave={onDrawEnd} />
+                </div>
+              ) : composeType === "code" ? (
+                <div className={styles.codeArea}>
+                  <select className={styles.codeLanguageSelect} value={codeLanguage} onChange={(e) => setCodeLanguage(e.target.value)}>
+                    <option value="javascript">JavaScript</option>
+                    <option value="typescript">TypeScript</option>
+                    <option value="python">Python</option>
+                    <option value="bash">Bash</option>
+                    <option value="sql">SQL</option>
+                    <option value="json">JSON</option>
+                    <option value="html">HTML</option>
+                    <option value="css">CSS</option>
+                    <option value="other">Other</option>
+                  </select>
+                  <textarea className={styles.codeInput} placeholder="// Enter code here…" value={newNote}
+                    onChange={(e) => setNewNote(e.target.value)} rows={8} spellCheck={false} autoCapitalize="none" />
+                </div>
               ) : (
                 <div className={styles.imageUploadArea}>
                   {newNote ? (
@@ -1709,7 +1880,7 @@ function DashboardPage({ user }: { user: SessionUser }) {
                 <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z"/></svg>
               </button>
               <span className={styles.editHeaderTitle}>
-                {editingItem.item_type === "list" ? "Edit list" : "Edit note"}
+                {editingItem.item_type === "list" ? "Edit list" : editingItem.item_type === "drawing" ? "Edit drawing" : editingItem.item_type === "code" ? "Edit code" : "Edit note"}
               </span>
               <button className={styles.hamburger} onClick={() => setCardMenuOpen(editingItem)} title="Actions">
                 <IconMoreVert />
@@ -1733,6 +1904,42 @@ function DashboardPage({ user }: { user: SessionUser }) {
                   onFocus={onInputFocus}
                   rows={5}
                 />
+              ) : editingItem.item_type === "drawing" ? (
+                <div className={styles.drawingArea}>
+                  <div className={styles.drawingToolbar}>
+                    <button className={`${styles.drawingToolBtn} ${drawingTool === "pen" ? styles.drawingToolActive : ""}`} onClick={() => setDrawingTool("pen")} title="Pen"><IconPen /></button>
+                    <button className={`${styles.drawingToolBtn} ${drawingTool === "eraser" ? styles.drawingToolActive : ""}`} onClick={() => setDrawingTool("eraser")} title="Eraser"><IconEraser /></button>
+                    <div className={styles.drawingColors}>
+                      {["#202124","#f28b82","#fbbc04","#81c995","#8ab4f8","#d7aefb","#ffffff"].map((c) => (
+                        <button key={c} className={`${styles.drawingColorDot} ${drawingColor === c ? styles.drawingColorDotActive : ""}`}
+                          style={{ background: c }} onClick={() => { setDrawingColor(c); setDrawingTool("pen"); }} />
+                      ))}
+                    </div>
+                    <input type="range" min={1} max={20} value={drawingStroke} onChange={(e) => setDrawingStroke(Number(e.target.value))} className={styles.drawingStrokeSlider} title="Stroke size" />
+                    <button className={styles.btnGhost} style={{ fontSize: "0.75rem", padding: "0.2rem 0.5rem" }} onClick={clearDrawingCanvas}>Clear</button>
+                  </div>
+                  <canvas ref={drawingCanvasRef} width={600} height={400} className={styles.drawingCanvas}
+                    onPointerDown={onDrawStart} onPointerMove={onDrawMove} onPointerUp={onDrawEnd} onPointerLeave={onDrawEnd} />
+                </div>
+              ) : editingItem.item_type === "code" ? (
+                <div className={styles.codeArea}>
+                  <select className={styles.codeLanguageSelect} value={codeLanguage} onChange={(e) => setCodeLanguage(e.target.value)}>
+                    <option value="javascript">JavaScript</option>
+                    <option value="typescript">TypeScript</option>
+                    <option value="python">Python</option>
+                    <option value="bash">Bash</option>
+                    <option value="sql">SQL</option>
+                    <option value="json">JSON</option>
+                    <option value="html">HTML</option>
+                    <option value="css">CSS</option>
+                    <option value="other">Other</option>
+                  </select>
+                  <textarea className={styles.codeInput} placeholder="// Enter code here…"
+                    value={editNote}
+                    onChange={(e) => { editNoteRef.current = e.target.value; setEditNote(e.target.value); }}
+                    onFocus={onInputFocus}
+                    rows={10} spellCheck={false} autoCapitalize="none" />
+                </div>
               ) : (
                 <div className={styles.checklistCompose}>
                   {editChecklist.map((ci, i) => (
@@ -1922,6 +2129,38 @@ function IconCopy() {
   );
 }
 
+function IconDrawing() {
+  return (
+    <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" style={{ flexShrink: 0 }}>
+      <path d="M17.75 7a2.25 2.25 0 0 0-3.18 0L3 18.57V21h2.43l11.57-11.57A2.25 2.25 0 0 0 17.75 7zm-1.06 3.18-1.06-1.06 1.06-1.06 1.06 1.06-1.06 1.06zM5 19H3v-2l9.04-9.04 2 2L5 19z"/>
+    </svg>
+  );
+}
+
+function IconCode() {
+  return (
+    <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" style={{ flexShrink: 0 }}>
+      <path d="M9.4 16.6 4.8 12l4.6-4.6L8 6l-6 6 6 6 1.4-1.4zm5.2 0 4.6-4.6-4.6-4.6L16 6l6 6-6 6-1.4-1.4z"/>
+    </svg>
+  );
+}
+
+function IconPen() {
+  return (
+    <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor">
+      <path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/>
+    </svg>
+  );
+}
+
+function IconEraser() {
+  return (
+    <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor">
+      <path d="m16.24 3.56 4.243 4.243-7.07 7.07-4.243-4.242 7.07-7.07zm-14.14 14.14 3.18-3.18 4.243 4.243-1.768 1.768H2.1v-2.83z"/>
+    </svg>
+  );
+}
+
 function IconNotes() {
   return (
     // Stacked-notes / "all notes" icon
@@ -1995,6 +2234,7 @@ function NoteCard({
   trashed = false,
   archived = false,
   hideCompleted = false,
+  labelColors = {},
   onPin,
   onDelete,
   onArchive,
@@ -2009,6 +2249,7 @@ function NoteCard({
   trashed?: boolean;
   archived?: boolean;
   hideCompleted?: boolean;
+  labelColors?: Record<string, string>;
   onPin: (item: Item) => void;
   onDelete: (id: number) => void;
   onArchive?: (id: number) => void;
@@ -2039,7 +2280,16 @@ function NoteCard({
       {item.item_type === "image" && item.content && (
         <img src={item.content} alt={item.title || "image"} className={styles.cardImage} />
       )}
-      {item.item_type !== "image" && item.content && (
+      {item.item_type === "drawing" && item.content && (
+        <img src={item.content} alt={item.title || "drawing"} className={styles.cardImage} />
+      )}
+      {item.item_type === "code" && item.content && (
+        <div className={styles.cardCodeBlock}>
+          {item.code_language && <span className={styles.cardCodeLang}>{item.code_language}</span>}
+          <pre className={styles.cardCodePre}>{item.content.slice(0, 200)}{item.content.length > 200 ? "…" : ""}</pre>
+        </div>
+      )}
+      {item.item_type !== "image" && item.item_type !== "drawing" && item.item_type !== "code" && item.content && (
         <p className={styles.cardContent}>{item.content}</p>
       )}
       {item.item_type === "list" && item.checklist_items.length > 0 && (
@@ -2078,6 +2328,7 @@ function NoteCard({
             <span
               key={l}
               className={`${styles.labelChip} ${styles.labelChipClickable}`}
+              style={labelColors[l] ? { background: labelColors[l], color: "#202124" } : undefined}
               onClick={(e) => { e.stopPropagation(); onLabelClick(l); }}
             >
               {l}

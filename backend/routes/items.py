@@ -14,7 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app_settings import get_all_settings, get_setting_raw
 from auth import CurrentUser, Role, get_current_user, require_role
 from database import get_db
-from models import ChecklistItem, Item, ItemShare, ItemType, User
+from models import ChecklistItem, Item, ItemShare, ItemType, User, UserLabel
 
 router = APIRouter(tags=["items"])
 
@@ -51,6 +51,7 @@ class ItemBase(BaseModel):
     trashed: bool = False
     labels: list[str] = []
     checklist_items: list[ChecklistItemSchema] = []
+    code_language: str | None = None
 
 
 class ItemCreate(ItemBase):
@@ -69,6 +70,7 @@ class ItemUpdate(BaseModel):
     trashed: bool | None = None
     labels: list[str] | None = None
     checklist_items: list[ChecklistItemSchema] | None = None
+    code_language: str | None = None
 
 
 class ShareRequest(BaseModel):
@@ -157,6 +159,7 @@ def _build_response(item: Item, db_user_id: int) -> dict:
         "trashed": item.trashed,
         "trashed_at": item.trashed_at,
         "labels": item.labels,
+        "code_language": item.code_language,
         "created_at": item.created_at,
         "updated_at": item.updated_at,
         "owner_id": item.owner_id,
@@ -230,6 +233,7 @@ async def create_item(
         pinned=body.pinned,
         archived=body.archived,
         labels=body.labels,
+        code_language=body.code_language,
         owner_id=db_user.id,
     )
     db.add(item)

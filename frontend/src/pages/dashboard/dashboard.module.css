@@ -1671,3 +1671,166 @@
 @media (min-width: 481px) and (max-width: 768px) {
   .grid { columns: 2; }
 }
+
+/* ── Label colour picker ─────────────────────────────────────────────────── */
+
+.labelChipRow {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  margin-bottom: 0.25rem;
+}
+
+.labelColorPicker {
+  display: flex;
+  gap: 0.3rem;
+  padding-left: 0.25rem;
+}
+
+.labelColorDot {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  cursor: pointer;
+  padding: 0;
+  flex-shrink: 0;
+  transition: transform 0.1s;
+}
+.labelColorDot:hover { transform: scale(1.2); }
+.labelColorDotActive { border-color: var(--text-primary) !important; transform: scale(1.15); }
+
+/* ── Drawing ─────────────────────────────────────────────────────────────── */
+
+.drawingArea {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.drawingToolbar {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+  padding: 0.25rem 0;
+}
+
+.drawingToolBtn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--bg-secondary);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--text-secondary);
+  cursor: pointer;
+  padding: 0.3rem 0.5rem;
+  transition: background 0.15s, color 0.15s;
+}
+.drawingToolBtn:hover { background: var(--accent); color: #202124; border-color: var(--accent); }
+.drawingToolActive { background: var(--accent) !important; color: #202124 !important; border-color: var(--accent-dark) !important; }
+
+.drawingColors {
+  display: flex;
+  gap: 0.3rem;
+  align-items: center;
+}
+
+.drawingColorDot {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 2px solid var(--border);
+  cursor: pointer;
+  padding: 0;
+  flex-shrink: 0;
+  transition: transform 0.1s;
+}
+.drawingColorDot:hover { transform: scale(1.2); }
+.drawingColorDotActive { border-color: var(--text-primary) !important; transform: scale(1.2); }
+
+.drawingStrokeSlider {
+  width: 80px;
+  accent-color: var(--accent);
+}
+
+.drawingCanvas {
+  width: 100%;
+  max-width: 100%;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  cursor: crosshair;
+  touch-action: none;
+  display: block;
+}
+
+/* ── Code snippet ────────────────────────────────────────────────────────── */
+
+.codeArea {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.codeLanguageSelect {
+  background: var(--bg-secondary);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 0.82rem;
+  padding: 0.35rem 0.6rem;
+  outline: none;
+  align-self: flex-start;
+  cursor: pointer;
+}
+.codeLanguageSelect:focus { border-color: var(--accent); }
+
+.codeInput {
+  background: var(--bg-secondary);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--text-primary);
+  font-family: "Fira Mono", "Consolas", "Menlo", monospace;
+  font-size: 0.82rem;
+  line-height: 1.55;
+  padding: 0.6rem 0.75rem;
+  resize: vertical;
+  outline: none;
+  width: 100%;
+  box-sizing: border-box;
+  tab-size: 2;
+}
+.codeInput:focus { border-color: var(--accent); }
+
+.cardCodeBlock {
+  position: relative;
+  background: var(--bg-secondary);
+  border-radius: 6px;
+  padding: 0.5rem 0.75rem;
+  overflow: hidden;
+  margin-top: 0.25rem;
+}
+
+.cardCodeLang {
+  display: inline-block;
+  font-size: 0.68rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  color: var(--accent);
+  letter-spacing: 0.04em;
+  margin-bottom: 0.3rem;
+}
+
+.cardCodePre {
+  margin: 0;
+  font-family: "Fira Mono", "Consolas", "Menlo", monospace;
+  font-size: 0.75rem;
+  line-height: 1.5;
+  color: var(--text-primary);
+  white-space: pre-wrap;
+  word-break: break-all;
+  overflow: hidden;
+  max-height: 8rem;
+}

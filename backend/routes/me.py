@@ -12,12 +12,12 @@ import re
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from auth import CurrentUser, get_current_user
 from database import get_db
-from models import User
+from models import User, UserLabel
 
 router = APIRouter(tags=["me"])
 
@@ -95,6 +95,19 @@ class UserSummary(BaseModel):
 
     class Config:
         from_attributes = True
+
+
+class LabelResponse(BaseModel):
+    name: str
+    color: str
+
+    class Config:
+        from_attributes = True
+
+
+class LabelUpsert(BaseModel):
+    name: str
+    color: str
 
 
 # ─── Helper ────────────────────────────────────────────────────────────────
@@ -176,4 +189,49 @@ async def update_avatar(
         sub=user.sub, username=user.username, email=user.email, role=user.role,
         display_name=user.display_name, avatar=user.avatar,
         theme=user.theme, accent_color=user.accent_color,
+    )
+
+
+@router.get("/me/labels", response_model=list[LabelResponse])
+async def get_labels(
+    current_user: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> list[UserLabel]:
+    user = await _get_db_user(current_user.sub, db)
+    result = await db.execute(
+        select(UserLabel).where(UserLabel.user_id == user.id).order_by(UserLabel.name.asc())
+    )
+    return list(result.scalars().all())
+
+
+@router.put("/me/labels", response_model=LabelResponse)
+async def upsert_label(
+    body: LabelUpsert,
+    current_user: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> UserLabel:
+    user = await _get_db_user(current_user.sub, db)
+    result = await db.execute(
+        select(UserLabel).where(UserLabel.user_id == user.id, UserLabel.name == body.name)
+    )
+    label = result.scalar_one_or_none()
+    if label:
+        label.color = body.color
+    else:
+        label = UserLabel(user_id=user.id, name=body.name, color=body.color)
+        db.add(label)
+    await db.flush()
+    await db.refresh(label)
+    return label
+
+
+@router.delete("/me/labels/{name}", status_code=204)
+async def delete_label(
+    name: str,
+    current_user: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> None:
+    user = await _get_db_user(current_user.sub, db)
+    await db.execute(
+        delete(UserLabel).where(UserLabel.user_id == user.id, UserLabel.name == name)
     )
