@@ -641,29 +641,37 @@
   animation: slideOutRight 0.3s cubic-bezier(0.32, 0.72, 0, 1) forwards !important;
 }
 
-/* Desktop: compose gets a centred panel; edit stays full-screen */
+/* Desktop: compose and edit get a centred panel */
 @media (min-width: 640px) {
-  .composeOverlay:not(.editOverlay) {
+  .composeOverlay {
     background: rgba(0,0,0,0.6);
     align-items: center;
     justify-content: center;
     padding: 1rem;
   }
-  .composeOverlay:not(.editOverlay).closing {
+  .composeOverlay.closing {
     animation: overlayOut 0.28s ease forwards;
   }
-  .composeOverlay:not(.editOverlay) .composeSheet {
+  .composeOverlay .composeSheet {
     flex: unset;
     width: 100%;
-    max-width: 560px;
+    max-width: 720px;
     max-height: 90dvh;
     border-radius: 8px;
     border: 1px solid var(--border);
     box-shadow: 0 8px 32px rgba(0,0,0,0.6);
+    overflow-y: auto;
     animation: scaleIn 0.32s cubic-bezier(0.32, 0.72, 0, 1);
   }
-  .composeOverlay:not(.editOverlay).closing .composeSheet {
+  .composeOverlay.closing .composeSheet {
     animation: scaleOut 0.28s cubic-bezier(0.32, 0.72, 0, 1) forwards;
+  }
+  /* Edit keeps its slide animation but uses the same panel sizing */
+  .editOverlay .composeSheet {
+    animation: slideInRight 0.35s cubic-bezier(0.32, 0.72, 0, 1) !important;
+  }
+  .editOverlay.closing .composeSheet {
+    animation: slideOutRight 0.3s cubic-bezier(0.32, 0.72, 0, 1) forwards !important;
   }
 }
 
@@ -1670,6 +1678,31 @@
 
 @media (min-width: 481px) and (max-width: 768px) {
   .grid { columns: 2; }
+}
+
+/* ── Label suggestions ───────────────────────────────────────────────────── */
+
+.labelSuggestions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  margin-top: 0.4rem;
+}
+
+.labelSuggestionChip {
+  background: var(--bg-secondary);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--text-secondary);
+  font-size: 0.75rem;
+  padding: 0.15rem 0.55rem;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
+}
+.labelSuggestionChip:hover {
+  background: var(--accent);
+  color: #202124;
+  border-color: var(--accent);
 }
 
 /* ── Label colour picker ─────────────────────────────────────────────────── */

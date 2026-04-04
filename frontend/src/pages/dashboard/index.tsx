@@ -1762,6 +1762,25 @@ function DashboardPage({ user }: { user: SessionUser }) {
                 )}
               </div>
 
+              {/* Existing label suggestions */}
+              {(() => {
+                const q = labelsModalInput.trim().toLowerCase();
+                const suggestions = [...new Set(items.flatMap((i) => i.labels))]
+                  .filter((l) => !labelsModalList.includes(l) && (q === "" || l.includes(q)))
+                  .sort();
+                return suggestions.length > 0 ? (
+                  <div className={styles.labelSuggestions}>
+                    {suggestions.map((l) => (
+                      <button key={l} className={styles.labelSuggestionChip}
+                        style={labelColors[l] ? { background: labelColors[l], color: "#202124", borderColor: labelColors[l] } : undefined}
+                        onClick={() => { setLabelsModalList((p) => [...p, l]); setLabelsModalInput(""); }}>
+                        {l}
+                      </button>
+                    ))}
+                  </div>
+                ) : null;
+              })()}
+
               <div className={styles.settingsBtnRow}>
                 <button className={styles.btnGhost} onClick={() => { setLabelsModalItem(null); setLabelColorTarget(null); }}>Cancel</button>
                 <button className={styles.btnAccent} onClick={() => void saveLabels()}>Save</button>
