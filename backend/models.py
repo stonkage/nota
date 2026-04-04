@@ -51,6 +51,8 @@ class User(Base):
     password_hash = Column(String(255), nullable=True)
     display_name = Column(String(255), nullable=True)
     avatar = Column(Text, nullable=True)  # base64-encoded image
+    theme = Column(String(20), nullable=True)          # "light" | "dark"
+    accent_color = Column(String(20), nullable=True)   # hex colour, e.g. "#fbbc04"
     created_at = Column(DateTime(timezone=True), default=_now, nullable=False)
     last_login = Column(DateTime(timezone=True), default=_now, onupdate=_now, nullable=False)
 

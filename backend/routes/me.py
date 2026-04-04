@@ -7,6 +7,7 @@ POST  /me/avatar    — update avatar (base64 image)
 """
 
 import base64
+import re
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel
@@ -68,6 +69,8 @@ class MeResponse(BaseModel):
     role: str
     display_name: str | None
     avatar: str | None
+    theme: str | None
+    accent_color: str | None
 
     class Config:
         from_attributes = True
@@ -76,6 +79,8 @@ class MeResponse(BaseModel):
 class MeUpdate(BaseModel):
     display_name: str | None = None
     email: str | None = None
+    theme: str | None = None
+    accent_color: str | None = None
 
 
 class AvatarUpdate(BaseModel):
@@ -103,6 +108,7 @@ async def get_me(
     return MeResponse(
         sub=user.sub, username=user.username, email=user.email, role=user.role,
         display_name=user.display_name, avatar=user.avatar,
+        theme=user.theme, accent_color=user.accent_color,
     )
 
 
@@ -118,12 +124,17 @@ async def update_me(
         user.display_name = body.display_name.strip() or None
     if body.email is not None:
         user.email = body.email.strip() or None
+    if body.theme is not None:
+        user.theme = body.theme if body.theme in ("light", "dark") else None
+    if body.accent_color is not None:
+        user.accent_color = body.accent_color if re.match(r'^#[0-9a-fA-F]{6}$', body.accent_color) else None
 
     await db.flush()
     await db.refresh(user)
     return MeResponse(
         sub=user.sub, username=user.username, email=user.email, role=user.role,
         display_name=user.display_name, avatar=user.avatar,
+        theme=user.theme, accent_color=user.accent_color,
     )
 
 
@@ -143,4 +154,5 @@ async def update_avatar(
     return MeResponse(
         sub=user.sub, username=user.username, email=user.email, role=user.role,
         display_name=user.display_name, avatar=user.avatar,
+        theme=user.theme, accent_color=user.accent_color,
     )

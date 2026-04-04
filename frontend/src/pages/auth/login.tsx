@@ -77,7 +77,7 @@ export default function LoginPage() {
             />
             {error && <p style={styles.error}>{error}</p>}
             <button style={styles.btn} type="submit" disabled={loading}>
-              {loading ? "Signing in…" : "Sign in"}
+              {loading ? "Signing In…" : "Sign In"}
             </button>
           </form>
           <p style={styles.footer}>

@@ -600,14 +600,10 @@ function DashboardPage({ user }: { user: SessionUser }) {
           }
         : { title: editTitle, content: editNote };
 
-    // Optimistic update so the card refreshes immediately
+    // Optimistic update for title/content (not checklist — IDs from server are authoritative)
     setItems((prev) => prev.map((i) =>
       i.id === editingItem.id
-        ? { ...i, title: editTitle,
-            content: editingItem.item_type !== "list" ? editNote : i.content,
-            checklist_items: editingItem.item_type === "list"
-              ? editChecklist.filter((ci) => ci.text.trim()).map((ci, idx) => ({ ...ci, id: i.checklist_items[idx]?.id ?? idx, position: idx }))
-              : i.checklist_items }
+        ? { ...i, title: editTitle, content: editingItem.item_type !== "list" ? editNote : i.content }
         : i
     ));
     editClose.close(() => setEditingItem(null));
@@ -951,7 +947,7 @@ function DashboardPage({ user }: { user: SessionUser }) {
                 <>
                   <div className={styles.trashToolbar}>
                     <p className={styles.trashHint}>Items in trash are deleted permanently when you choose.</p>
-                    <button className={styles.btnDanger} onClick={() => void emptyTrash()}>Empty trash</button>
+                    <button className={styles.btnDanger} onClick={() => void emptyTrash()}>Empty Trash</button>
                   </div>
                   <div className={styles.grid}>
                     {trashed.map((item) => (
@@ -1188,7 +1184,7 @@ function DashboardPage({ user }: { user: SessionUser }) {
                   <p className={`${styles.settingsMsg} ${settingPwMsg.ok ? styles.settingsMsgOk : styles.settingsMsgErr}`}>{settingPwMsg.text}</p>
                 )}
                 <div className={styles.settingsBtnRow}>
-                  <button className={styles.btnAccent} onClick={() => void savePassword()} disabled={!settingCurPw || !settingNewPw}>Change password</button>
+                  <button className={styles.btnAccent} onClick={() => void savePassword()} disabled={!settingCurPw || !settingNewPw}>Change Password</button>
                 </div>
               </div>
 
@@ -1290,9 +1286,9 @@ function DashboardPage({ user }: { user: SessionUser }) {
                   </label>
                 </div>
                 <div className={styles.settingsBtnRow}>
-                  <button className={styles.btnAccent} onClick={() => void downloadBackup()}>Download backup</button>
+                  <button className={styles.btnAccent} onClick={() => void downloadBackup()}>Download Backup</button>
                   <label className={styles.btnGhost} style={{ cursor: "pointer" }}>
-                    Restore from file
+                    Restore From File
                     <input type="file" accept=".json,application/json" style={{ display: "none" }}
                       onChange={(e) => { const f = e.target.files?.[0]; if (f) void restoreBackup(f); e.target.value = ""; }} />
                   </label>
@@ -1306,7 +1302,7 @@ function DashboardPage({ user }: { user: SessionUser }) {
               <div className={styles.settingsSection}>
                 <div className={styles.settingsSectionTitle}>Account</div>
                 <p className={styles.settingsHint} style={{ marginBottom: "0.75rem" }}>Signed in as <strong>{user.username}</strong> &middot; <span style={{ textTransform: "capitalize" }}>{user.role}</span></p>
-                <a href="/auth/logout" className={styles.btnDanger}>Sign out</a>
+                <a href="/auth/logout" className={styles.btnDanger}>Sign Out</a>
               </div>
 
             </div>
@@ -1359,14 +1355,14 @@ function DashboardPage({ user }: { user: SessionUser }) {
               {userEditOpen.sub !== user.sub && (
                 <div className={styles.userEditDanger}>
                   <div className={styles.settingsLabel}>Danger zone</div>
-                  <button className={styles.btnDanger} onClick={() => void deleteUser(userEditOpen.id)}>Delete user</button>
+                  <button className={styles.btnDanger} onClick={() => void deleteUser(userEditOpen.id)}>Delete User</button>
                 </div>
               )}
             </div>
 
             <div className={styles.userEditFooter}>
               <button className={styles.btnGhost} onClick={() => setUserEditOpen(null)}>Cancel</button>
-              <button className={styles.btnAccent} onClick={() => void changeUserRole(userEditOpen.id, userEditRole)}>Save role</button>
+              <button className={styles.btnAccent} onClick={() => void changeUserRole(userEditOpen.id, userEditRole)}>Save Role</button>
             </div>
           </div>
         </div>
@@ -1386,10 +1382,10 @@ function DashboardPage({ user }: { user: SessionUser }) {
             {cardMenuOpen.trashed || cardMenuOpen.archived ? (
               <>
                 <button className={styles.cardMenuItem} onClick={() => { const item = cardMenuOpen; setCardMenuOpen(null); void (item.trashed ? restoreItem : unarchiveItem)(item.id); }}>
-                  <IconRestore /> {cardMenuOpen.trashed ? "Restore from trash" : "Unarchive"}
+                  <IconRestore /> {cardMenuOpen.trashed ? "Restore From Trash" : "Unarchive"}
                 </button>
                 <button className={`${styles.cardMenuItem} ${styles.cardMenuItemDanger}`} onClick={() => { const id = cardMenuOpen.id; setCardMenuOpen(null); void (cardMenuOpen.trashed ? permanentlyDelete : deleteItem)(id); }}>
-                  <IconTrash /> {cardMenuOpen.trashed ? "Delete permanently" : "Move to trash"}
+                  <IconTrash /> {cardMenuOpen.trashed ? "Delete Permanently" : "Move To Trash"}
                 </button>
               </>
             ) : (
@@ -1398,7 +1394,7 @@ function DashboardPage({ user }: { user: SessionUser }) {
                   <IconPin active={cardMenuOpen.pinned} /> {cardMenuOpen.pinned ? "Unpin" : "Pin"}
                 </button>
                 <button className={styles.cardMenuItem} onClick={() => { const item = cardMenuOpen; setCardMenuOpen(null); void copyItem(item); }}>
-                  <IconCopy /> Make a copy
+                  <IconCopy /> Make a Copy
                 </button>
                 <button className={styles.cardMenuItem} onClick={() => { const item = cardMenuOpen; setCardMenuOpen(null); openLabelsModal(item); }}>
                   <IconLabel /> Labels
@@ -1412,7 +1408,7 @@ function DashboardPage({ user }: { user: SessionUser }) {
                   <IconArchive /> Archive
                 </button>
                 <button className={`${styles.cardMenuItem} ${styles.cardMenuItemDanger}`} onClick={() => { const id = cardMenuOpen.id; setCardMenuOpen(null); void deleteItem(id); }}>
-                  <IconTrash /> Move to trash
+                  <IconTrash /> Move To Trash
                 </button>
               </>
             )}
@@ -1596,7 +1592,7 @@ function DashboardPage({ user }: { user: SessionUser }) {
                 {editingItem.item_type === "list" ? "Edit list" : "Edit note"}
               </span>
               <button className={styles.hamburger} onClick={() => setCardMenuOpen(editingItem)} title="Actions">
-                <IconMenu />
+                <IconMoreVert />
               </button>
             </div>
             <div className={styles.composeBody}>
@@ -1685,6 +1681,14 @@ function IconMenu() {
   return (
     <svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor">
       <path d="M3 18h18v-2H3v2zm0-5h18v-2H3v2zm0-7v2h18V6H3z" />
+    </svg>
+  );
+}
+
+function IconMoreVert() {
+  return (
+    <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor">
+      <path d="M12 8c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm0 2c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0 6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z"/>
     </svg>
   );
 }
@@ -1864,9 +1868,7 @@ function NoteCard({
           title="Actions"
           onClick={(e) => { e.stopPropagation(); onMenu(item); }}
         >
-          <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor">
-            <path d="M12 8c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm0 2c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0 6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z"/>
-          </svg>
+          <IconMoreVert />
         </button>
       )}
       {item.title && <h3 className={styles.cardTitle}>{item.title}</h3>}

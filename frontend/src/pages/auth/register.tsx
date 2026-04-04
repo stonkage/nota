@@ -79,7 +79,7 @@ export default function RegisterPage() {
             />
             {error && <p style={styles.error}>{error}</p>}
             <button style={styles.btn} type="submit" disabled={loading}>
-              {loading ? "Creating account…" : "Create account"}
+              {loading ? "Creating Account…" : "Create Account"}
             </button>
           </form>
           <p style={styles.footer}>
