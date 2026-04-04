@@ -118,8 +118,12 @@
 .drawerOverlay {
   position: fixed;
   inset: 0;
-  background: rgba(0,0,0,0.4);
+  background: rgba(0,0,0,0);
   z-index: 30;
+  transition: background 0.35s ease;
+}
+.drawerOverlay.drawerOverlayVisible {
+  background: rgba(0,0,0,0.4);
 }
 
 .drawer {
@@ -133,7 +137,7 @@
   display: flex;
   flex-direction: column;
   transform: translateX(-100%);
-  transition: transform 0.25s ease;
+  transition: transform 0.35s cubic-bezier(0.32, 0.72, 0, 1);
   box-shadow: 4px 0 16px rgba(0,0,0,0.5);
 }
 
@@ -404,6 +408,7 @@
   z-index: 200;
   display: flex;
   align-items: flex-end;
+  animation: overlayIn 0.25s ease;
 }
 
 .cardMenuSheet {
@@ -411,7 +416,7 @@
   background: var(--bg-card);
   border-radius: 16px 16px 0 0;
   padding: 0.5rem 0 1.5rem;
-  animation: sheetUp 0.22s cubic-bezier(0.32, 0.72, 0, 1);
+  animation: sheetUp 0.35s cubic-bezier(0.32, 0.72, 0, 1);
 }
 
 .cardMenuHandle {
@@ -978,9 +983,13 @@
   width: 100%;
   max-width: 560px;
   max-height: 90dvh;
-  animation: scaleIn 0.2s cubic-bezier(0.32, 0.72, 0, 1);
   max-height: 90vh;
+  animation: scaleIn 0.25s cubic-bezier(0.32, 0.72, 0, 1);
   overflow-y: auto;
+}
+
+.smallModal {
+  max-width: 400px;
 }
 .modalOverlay.closing .settingsModal {
   animation: scaleOut 0.18s cubic-bezier(0.32, 0.72, 0, 1) forwards;

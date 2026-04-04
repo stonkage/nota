@@ -156,6 +156,10 @@ function DashboardPage({ user }: { user: SessionUser }) {
   const settingsClose = useCloseModal(200);
 
   const [cardMenuOpen, setCardMenuOpen] = useState<Item | null>(null);
+  const [labelsModalItem, setLabelsModalItem] = useState<Item | null>(null);
+  const [labelsModalInput, setLabelsModalInput] = useState("");
+  const [labelsModalList, setLabelsModalList] = useState<string[]>([]);
+  const [shareModalItem, setShareModalItem] = useState<Item | null>(null);
 
   // User management (admin)
   const [userList, setUserList] = useState<ManagedUser[]>([]);
@@ -439,6 +443,7 @@ function DashboardPage({ user }: { user: SessionUser }) {
       );
       setShareInput("");
       setShareMsg({ ok: true, text: `Shared with ${share.display_name ?? share.username}` });
+      setShareModalItem((prev) => prev ? { ...prev, shares: [...(prev.shares ?? []).filter((s) => s.user_id !== share.user_id), share] } : null);
     } else {
       const d = (await res.json()) as { detail?: string };
       setShareMsg({ ok: false, text: d.detail ?? "Failed to share." });
@@ -555,6 +560,30 @@ function DashboardPage({ user }: { user: SessionUser }) {
     setEditChecklist(item.checklist_items.map((ci) => ({ text: ci.text, checked: ci.checked })));
     setEditLabels(item.labels ?? []);
     setEditLabelInput("");
+  }
+
+  function openLabelsModal(item: Item) {
+    setLabelsModalItem(item);
+    setLabelsModalList(item.labels ?? []);
+    setLabelsModalInput("");
+  }
+
+  async function saveLabels() {
+    if (!labelsModalItem) return;
+    const res = await fetch(`/api/items/${labelsModalItem.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ labels: labelsModalList }),
+    });
+    if (res.ok) {
+      const updated = (await res.json()) as Item;
+      setItems((prev) => prev.map((i) => (i.id === updated.id ? updated : i)));
+      setLabelsModalItem(null);
+    }
+  }
+
+  function openShareModal(item: Item) {
+    setShareModalItem(item);
     setShareInput("");
     setShareMsg(null);
   }
@@ -812,7 +841,7 @@ function DashboardPage({ user }: { user: SessionUser }) {
 
         {/* ── Drawer overlay ── */}
         {drawerOpen && (
-          <div className={styles.drawerOverlay} onClick={() => setDrawerOpen(false)} />
+          <div className={`${styles.drawerOverlay} ${drawerOpen ? styles.drawerOverlayVisible : ""}`} onClick={() => setDrawerOpen(false)} />
         )}
 
         {/* ── Drawer ── */}
@@ -1361,9 +1390,14 @@ function DashboardPage({ user }: { user: SessionUser }) {
                 <button className={styles.cardMenuItem} onClick={() => { const item = cardMenuOpen; setCardMenuOpen(null); void copyItem(item); }}>
                   <IconCopy /> Make a copy
                 </button>
-                <button className={styles.cardMenuItem} onClick={() => { const item = cardMenuOpen; setCardMenuOpen(null); openEdit(item); }}>
+                <button className={styles.cardMenuItem} onClick={() => { const item = cardMenuOpen; setCardMenuOpen(null); openLabelsModal(item); }}>
                   <IconLabel /> Labels
                 </button>
+                {!cardMenuOpen.is_shared_with_me && (
+                  <button className={styles.cardMenuItem} onClick={() => { const item = cardMenuOpen; setCardMenuOpen(null); openShareModal(item); }}>
+                    <IconShare /> Share
+                  </button>
+                )}
                 <button className={styles.cardMenuItem} onClick={() => { const id = cardMenuOpen.id; setCardMenuOpen(null); void archiveItem(id); }}>
                   <IconArchive /> Archive
                 </button>
@@ -1372,6 +1406,104 @@ function DashboardPage({ user }: { user: SessionUser }) {
                 </button>
               </>
             )}
+          </div>
+        </div>
+      )}
+
+      {/* ── Labels modal ── */}
+      {labelsModalItem && (
+        <div className={styles.modalOverlay} onClick={() => setLabelsModalItem(null)}>
+          <div className={`${styles.settingsModal} ${styles.smallModal}`} onClick={(e) => e.stopPropagation()}>
+            <div className={styles.settingsHeader}>
+              <h2>Labels</h2>
+              <button className={styles.settingsClose} onClick={() => setLabelsModalItem(null)}>
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+              </button>
+            </div>
+            <div className={styles.settingsBody}>
+              <div className={styles.labelRow}>
+                {labelsModalList.map((l) => (
+                  <span key={l} className={styles.labelChip}>
+                    {l}
+                    <button onClick={() => setLabelsModalList((p) => p.filter((x) => x !== l))}>✕</button>
+                  </span>
+                ))}
+                <div className={styles.labelInputRow}>
+                  <input
+                    className={styles.labelInput}
+                    placeholder="Add label…"
+                    value={labelsModalInput}
+                    onChange={(e) => setLabelsModalInput(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        const v = labelsModalInput.trim().toLowerCase();
+                        if (v && !labelsModalList.includes(v)) setLabelsModalList((p) => [...p, v]);
+                        setLabelsModalInput("");
+                      }
+                    }}
+                    autoFocus
+                  />
+                  {labelsModalInput.trim() && (
+                    <button className={styles.labelAddBtn} onClick={() => {
+                      const v = labelsModalInput.trim().toLowerCase();
+                      if (v && !labelsModalList.includes(v)) setLabelsModalList((p) => [...p, v]);
+                      setLabelsModalInput("");
+                    }}>+</button>
+                  )}
+                </div>
+              </div>
+              <div className={styles.settingsBtnRow}>
+                <button className={styles.btnGhost} onClick={() => setLabelsModalItem(null)}>Cancel</button>
+                <button className={styles.btnAccent} onClick={() => void saveLabels()}>Save</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── Share modal ── */}
+      {shareModalItem && (
+        <div className={styles.modalOverlay} onClick={() => setShareModalItem(null)}>
+          <div className={`${styles.settingsModal} ${styles.smallModal}`} onClick={(e) => e.stopPropagation()}>
+            <div className={styles.settingsHeader}>
+              <h2>Share</h2>
+              <button className={styles.settingsClose} onClick={() => setShareModalItem(null)}>
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+              </button>
+            </div>
+            <div className={styles.settingsBody}>
+              {(shareModalItem.shares ?? []).length > 0 && (
+                <div className={styles.shareList}>
+                  {shareModalItem.shares.map((s) => (
+                    <div key={s.user_id} className={styles.shareRow}>
+                      <span className={styles.shareAvatar}>{(s.display_name ?? s.username)[0]?.toUpperCase()}</span>
+                      <span className={styles.shareUsername}>{s.display_name ?? s.username}</span>
+                      <span className={styles.shareRole}>{s.can_edit ? "Can edit" : "View only"}</span>
+                      <button className={styles.iconBtn} title="Remove" onClick={() => {
+                        void unshareItem(shareModalItem.id, s.user_id);
+                        setShareModalItem((prev) => prev ? { ...prev, shares: prev.shares.filter((x) => x.user_id !== s.user_id) } : null);
+                      }}>
+                        <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+              <div className={styles.shareInputRow}>
+                <input className={styles.shareInput} placeholder="Username to share with…"
+                  value={shareInput} onChange={(e) => setShareInput(e.target.value)}
+                  autoFocus
+                  onKeyDown={(e) => { if (e.key === "Enter" && shareInput.trim()) { e.preventDefault(); void shareItem(shareModalItem.id, shareInput); }}} />
+                <button className={styles.btnAccent} disabled={!shareInput.trim()}
+                  onClick={() => void shareItem(shareModalItem.id, shareInput)}>
+                  Share
+                </button>
+              </div>
+              {shareMsg && (
+                <p className={`${styles.settingsMsg} ${shareMsg.ok ? styles.settingsMsgOk : styles.settingsMsgErr}`}>{shareMsg.text}</p>
+              )}
+            </div>
           </div>
         </div>
       )}
@@ -1565,38 +1697,6 @@ function DashboardPage({ user }: { user: SessionUser }) {
                   )}
                 </div>
               </div>
-              {/* Share */}
-              {editingItem && !editingItem.is_shared_with_me && (
-                <div className={styles.shareSection}>
-                  <div className={styles.shareSectionTitle}>Shared with</div>
-                  {(editingItem.shares ?? []).length > 0 && (
-                    <div className={styles.shareList}>
-                      {editingItem.shares.map((s) => (
-                        <div key={s.user_id} className={styles.shareRow}>
-                          <span className={styles.shareAvatar}>{(s.display_name ?? s.username)[0]?.toUpperCase()}</span>
-                          <span className={styles.shareUsername}>{s.display_name ?? s.username}</span>
-                          <span className={styles.shareRole}>{s.can_edit ? "Can edit" : "View only"}</span>
-                          <button className={styles.iconBtn} title="Remove" onClick={() => void unshareItem(editingItem.id, s.user_id)}>
-                            <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
-                          </button>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                  <div className={styles.shareInputRow}>
-                    <input className={styles.shareInput} placeholder="Username to share with…"
-                      value={shareInput} onChange={(e) => setShareInput(e.target.value)}
-                      onKeyDown={(e) => { if (e.key === "Enter" && shareInput.trim()) { e.preventDefault(); void shareItem(editingItem.id, shareInput); }}} />
-                    <button className={styles.btnAccent}
-                      disabled={!shareInput.trim()} onClick={() => void shareItem(editingItem.id, shareInput)}>
-                      Share
-                    </button>
-                  </div>
-                  {shareMsg && (
-                    <p className={`${styles.settingsMsg} ${shareMsg.ok ? styles.settingsMsgOk : styles.settingsMsgErr}`}>{shareMsg.text}</p>
-                  )}
-                </div>
-              )}
               {editingItem?.is_shared_with_me && (
                 <p className={styles.sharedBadge}>Shared by {editingItem.owner_username}</p>
               )}
@@ -1666,6 +1766,14 @@ function IconLabel() {
   return (
     <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" style={{ flexShrink: 0 }}>
       <path d="M17.63 5.84C17.27 5.33 16.67 5 16 5L5 5.01C3.9 5.01 3 5.9 3 7v10c0 1.1.9 1.99 2 1.99L16 19c.67 0 1.27-.33 1.63-.84L22 12l-4.37-6.16z" />
+    </svg>
+  );
+}
+
+function IconShare() {
+  return (
+    <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" style={{ flexShrink: 0 }}>
+      <path d="M18 16.08c-.76 0-1.44.3-1.96.77L8.91 12.7c.05-.23.09-.46.09-.7s-.04-.47-.09-.7l7.05-4.11c.54.5 1.25.81 2.04.81 1.66 0 3-1.34 3-3s-1.34-3-3-3-3 1.34-3 3c0 .24.04.47.09.7L8.04 9.81C7.5 9.31 6.79 9 6 9c-1.66 0-3 1.34-3 3s1.34 3 3 3c.79 0 1.5-.31 2.04-.81l7.12 4.16c-.05.21-.08.43-.08.65 0 1.61 1.31 2.92 2.92 2.92s2.92-1.31 2.92-2.92-1.31-2.92-2.92-2.92z"/>
     </svg>
   );
 }
@@ -1804,7 +1912,6 @@ function NoteCard({
               key={i}
               className={`${styles.checklistCardItem} ${ci.checked ? styles.checked : ""}`}
               onDoubleClick={(e) => { e.stopPropagation(); if (canEdit) onToggleCheck(item, i); }}
-              onClick={(e) => e.stopPropagation()}
             >
               <span className={styles.checkboxIcon}>
                 {ci.checked ? (
