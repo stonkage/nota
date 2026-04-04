@@ -774,10 +774,13 @@ function DashboardPage({ user }: { user: SessionUser }) {
             <IconMenu />
           </button>
           <div className={styles.headerBrand}>
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="var(--accent)">
-              <path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-5 14H7v-2h7v2zm3-4H7v-2h10v2zm0-4H7V7h10v2z" />
+            <svg width="26" height="26" viewBox="0 0 100 100">
+              <rect width="100" height="100" rx="22" fill="var(--accent)"/>
+              <g transform="translate(50,50) scale(3.0) translate(-12,-12)">
+                <path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-5 14H7v-2h7v2zm3-4H7v-2h10v2zm0-4H7V7h10v2z" fill="#202124"/>
+              </g>
             </svg>
-            <span>Nota</span>
+            <span className={styles.drawerBrandName}>Nota</span>
           </div>
           <div className={styles.searchWrapper}>
             <span className={styles.searchIcon}><IconSearch /></span>

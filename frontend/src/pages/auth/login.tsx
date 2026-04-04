@@ -41,15 +41,18 @@ export default function LoginPage() {
   return (
     <>
       <Head>
-        <title>Sign in — KeepClone</title>
+        <title>Sign in — Nota</title>
       </Head>
       <div style={styles.page}>
         <div style={styles.card}>
           <div style={styles.logo}>
-            <svg width="32" height="32" viewBox="0 0 24 24" fill="var(--accent, #8ab4f8)">
-              <path d="M9 21c0 .55.45 1 1 1h4c.55 0 1-.45 1-1v-1H9v1zm3-19C8.14 2 5 5.14 5 9c0 2.38 1.19 4.47 3 5.74V17c0 .55.45 1 1 1h6c.55 0 1-.45 1-1v-2.26c1.81-1.27 3-3.36 3-5.74 0-3.86-3.14-7-7-7z" />
+            <svg width="36" height="36" viewBox="0 0 100 100">
+              <rect width="100" height="100" rx="22" fill="#fbbc04"/>
+              <g transform="translate(50,50) scale(3.0) translate(-12,-12)">
+                <path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-5 14H7v-2h7v2zm3-4H7v-2h10v2zm0-4H7V7h10v2z" fill="#202124"/>
+              </g>
             </svg>
-            <h1 style={styles.title}>KeepClone</h1>
+            <h1 style={styles.title}>Nota</h1>
           </div>
           <h2 style={styles.subtitle}>Sign in</h2>
           <form onSubmit={(e) => void handleSubmit(e)} style={styles.form}>
@@ -129,9 +132,10 @@ const styles: Record<string, CSSProperties> = {
     marginBottom: "0.5rem",
   },
   title: {
-    fontSize: "1.5rem",
-    fontWeight: 700,
-    color: "#e8eaed",
+    fontFamily: "'Pacifico', cursive",
+    fontSize: "1.8rem",
+    fontWeight: 400,
+    color: "#fbbc04",
     margin: 0,
   },
   subtitle: {

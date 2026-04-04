@@ -14,11 +14,11 @@ const iconsDir = join(publicDir, "icons");
 
 mkdirSync(iconsDir, { recursive: true });
 
-// Yellow rounded-square background with a lightbulb icon (matches app theme)
+// Yellow rounded-square background with a notepad icon (Nota branding)
 const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
-  <rect width="100" height="100" rx="20" fill="#fbbc04"/>
-  <g transform="translate(50,50) scale(3.2) translate(-12,-12)">
-    <path d="M9 21c0 .55.45 1 1 1h4c.55 0 1-.45 1-1v-1H9v1zm3-19C8.14 2 5 5.14 5 9c0 2.38 1.19 4.47 3 5.74V17c0 .55.45 1 1 1h6c.55 0 1-.45 1-1v-2.26c1.81-1.27 3-3.36 3-5.74 0-3.86-3.14-7-7-7z" fill="#202124"/>
+  <rect width="100" height="100" rx="22" fill="#fbbc04"/>
+  <g transform="translate(50,50) scale(3.0) translate(-12,-12)">
+    <path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-5 14H7v-2h7v2zm3-4H7v-2h10v2zm0-4H7V7h10v2z" fill="#202124"/>
   </g>
 </svg>`;
 

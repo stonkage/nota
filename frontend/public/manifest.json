@@ -1,7 +1,7 @@
 {
-  "name": "KeepClone — Notes & Lists",
-  "short_name": "KeepClone",
-  "description": "A Google Keep-style note-taking and list app",
+  "name": "Nota — Notes & Lists",
+  "short_name": "Nota",
+  "description": "A beautiful note-taking and list app",
   "start_url": "/dashboard",
   "display": "standalone",
   "background_color": "#202124",
