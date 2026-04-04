@@ -4,6 +4,7 @@ routes/me.py — Current-user profile: read, update, avatar.
 GET   /me           — current user info
 PATCH /me           — update display_name / email
 POST  /me/avatar    — update avatar (base64 image)
+GET   /users        — list all users (for collaboration picker)
 """
 
 import base64
@@ -87,6 +88,15 @@ class AvatarUpdate(BaseModel):
     avatar: str  # base64 data URL
 
 
+class UserSummary(BaseModel):
+    id: int
+    username: str
+    display_name: str | None
+
+    class Config:
+        from_attributes = True
+
+
 # ─── Helper ────────────────────────────────────────────────────────────────
 
 async def _get_db_user(sub: str, db: AsyncSession) -> User:
@@ -136,6 +146,17 @@ async def update_me(
         display_name=user.display_name, avatar=user.avatar,
         theme=user.theme, accent_color=user.accent_color,
     )
+
+
+@router.get("/users", response_model=list[UserSummary])
+async def list_all_users(
+    current_user: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> list[User]:
+    result = await db.execute(
+        select(User).where(User.sub != current_user.sub).order_by(User.username.asc())
+    )
+    return list(result.scalars().all())
 
 
 @router.post("/me/avatar", response_model=MeResponse)

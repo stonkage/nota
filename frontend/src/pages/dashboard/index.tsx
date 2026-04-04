@@ -161,6 +161,7 @@ function DashboardPage({ user }: { user: SessionUser }) {
   const [labelsModalInput, setLabelsModalInput] = useState("");
   const [labelsModalList, setLabelsModalList] = useState<string[]>([]);
   const [shareModalItem, setShareModalItem] = useState<Item | null>(null);
+  const [allUsers, setAllUsers] = useState<{ id: number; username: string; display_name: string | null }[]>([]);
 
   // User management (admin)
   const [userList, setUserList] = useState<ManagedUser[]>([]);
@@ -625,8 +626,11 @@ function DashboardPage({ user }: { user: SessionUser }) {
 
   function openShareModal(item: Item) {
     setShareModalItem(item);
-    setShareInput("");
     setShareMsg(null);
+    fetch("/api/users")
+      .then((r) => r.json())
+      .then((data) => setAllUsers(data as { id: number; username: string; display_name: string | null }[]))
+      .catch(() => setAllUsers([]));
   }
 
   async function shareNative(item: Item) {
@@ -1596,22 +1600,31 @@ function DashboardPage({ user }: { user: SessionUser }) {
               </button>
             </div>
             <div className={styles.settingsBody}>
-              <div className={styles.chipInputField} onClick={(e) => { (e.currentTarget.querySelector("input") as HTMLInputElement | null)?.focus(); }}>
-                {shareModalItem.shares.map((s) => (
-                  <span key={s.user_id} className={styles.collaboratorChip}>
-                    {s.display_name ?? s.username}
-                    <button className={styles.collaboratorChipRemove} title="Remove" onClick={() => {
-                      void unshareItem(shareModalItem.id, s.user_id);
-                      setShareModalItem((prev) => prev ? { ...prev, shares: prev.shares.filter((x) => x.user_id !== s.user_id) } : null);
-                    }}>
-                      <svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+              <div className={styles.collaboratorChips}>
+                {allUsers.map((u) => {
+                  const isShared = shareModalItem.shares.some((s) => s.user_id === u.id);
+                  return (
+                    <button
+                      key={u.id}
+                      className={`${styles.collaboratorChip} ${isShared ? styles.collaboratorChipActive : styles.collaboratorChipInactive}`}
+                      onClick={() => {
+                        if (isShared) {
+                          void unshareItem(shareModalItem.id, u.id);
+                          setShareModalItem((prev) => prev ? { ...prev, shares: prev.shares.filter((x) => x.user_id !== u.id) } : null);
+                        } else {
+                          void shareItem(shareModalItem.id, u.username);
+                          setShareModalItem((prev) => prev ? { ...prev, shares: [...prev.shares, { user_id: u.id, username: u.username, display_name: u.display_name, can_edit: true }] } : null);
+                        }
+                      }}
+                    >
+                      {u.display_name ?? u.username}
+                      {isShared && (
+                        <svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor"><path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></svg>
+                      )}
                     </button>
-                  </span>
-                ))}
-                <input className={styles.chipInput} placeholder={shareModalItem.shares.length === 0 ? "Add people…" : ""}
-                  value={shareInput} onChange={(e) => setShareInput(e.target.value)}
-                  autoFocus
-                  onKeyDown={(e) => { if (e.key === "Enter" && shareInput.trim()) { e.preventDefault(); void shareItem(shareModalItem.id, shareInput); }}} />
+                  );
+                })}
+                {allUsers.length === 0 && <span className={styles.collaboratorEmpty}>No other users</span>}
               </div>
               {shareMsg && (
                 <p className={`${styles.settingsMsg} ${shareMsg.ok ? styles.settingsMsgOk : styles.settingsMsgErr}`}>{shareMsg.text}</p>
