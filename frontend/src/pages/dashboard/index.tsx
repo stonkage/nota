@@ -1596,30 +1596,22 @@ function DashboardPage({ user }: { user: SessionUser }) {
               </button>
             </div>
             <div className={styles.settingsBody}>
-              {(shareModalItem.shares ?? []).length > 0 && (
-                <div className={styles.collaboratorChips}>
-                  {shareModalItem.shares.map((s) => (
-                    <span key={s.user_id} className={styles.collaboratorChip}>
-                      {s.display_name ?? s.username}
-                      <button className={styles.collaboratorChipRemove} title="Remove" onClick={() => {
-                        void unshareItem(shareModalItem.id, s.user_id);
-                        setShareModalItem((prev) => prev ? { ...prev, shares: prev.shares.filter((x) => x.user_id !== s.user_id) } : null);
-                      }}>
-                        <svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
-                      </button>
-                    </span>
-                  ))}
-                </div>
-              )}
-              <div className={styles.shareInputRow}>
-                <input className={styles.shareInput} placeholder="Username to share with…"
+              <div className={styles.chipInputField} onClick={(e) => { (e.currentTarget.querySelector("input") as HTMLInputElement | null)?.focus(); }}>
+                {shareModalItem.shares.map((s) => (
+                  <span key={s.user_id} className={styles.collaboratorChip}>
+                    {s.display_name ?? s.username}
+                    <button className={styles.collaboratorChipRemove} title="Remove" onClick={() => {
+                      void unshareItem(shareModalItem.id, s.user_id);
+                      setShareModalItem((prev) => prev ? { ...prev, shares: prev.shares.filter((x) => x.user_id !== s.user_id) } : null);
+                    }}>
+                      <svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+                    </button>
+                  </span>
+                ))}
+                <input className={styles.chipInput} placeholder={shareModalItem.shares.length === 0 ? "Add people…" : ""}
                   value={shareInput} onChange={(e) => setShareInput(e.target.value)}
                   autoFocus
                   onKeyDown={(e) => { if (e.key === "Enter" && shareInput.trim()) { e.preventDefault(); void shareItem(shareModalItem.id, shareInput); }}} />
-                <button className={styles.btnAccent} disabled={!shareInput.trim()}
-                  onClick={() => void shareItem(shareModalItem.id, shareInput)}>
-                  Share
-                </button>
               </div>
               {shareMsg && (
                 <p className={`${styles.settingsMsg} ${shareMsg.ok ? styles.settingsMsgOk : styles.settingsMsgErr}`}>{shareMsg.text}</p>

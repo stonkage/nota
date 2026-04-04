@@ -1609,11 +1609,31 @@
 }
 .shareInput:focus { border-color: var(--accent); }
 
-.collaboratorChips {
+.chipInputField {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 0.375rem;
-  margin-bottom: 0.75rem;
+  background: var(--bg-secondary);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 0.4rem 0.5rem;
+  cursor: text;
+  min-height: 2.5rem;
+  transition: border-color 0.15s;
+}
+.chipInputField:focus-within { border-color: var(--accent); }
+
+.chipInput {
+  flex: 1;
+  min-width: 8rem;
+  background: none;
+  border: none;
+  outline: none;
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 0.875rem;
+  padding: 0.1rem 0.2rem;
 }
 
 .collaboratorChip {
@@ -1623,9 +1643,10 @@
   background: var(--accent);
   color: #202124;
   border-radius: 999px;
-  padding: 0.2rem 0.5rem 0.2rem 0.65rem;
+  padding: 0.2rem 0.4rem 0.2rem 0.65rem;
   font-size: 0.8rem;
   font-weight: 600;
+  white-space: nowrap;
 }
 
 .collaboratorChipRemove {
