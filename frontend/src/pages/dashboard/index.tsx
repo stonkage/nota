@@ -600,12 +600,24 @@ function DashboardPage({ user }: { user: SessionUser }) {
           }
         : { title: editTitle, content: editNote };
 
-    // Optimistic update for title/content (not checklist — IDs from server are authoritative)
-    setItems((prev) => prev.map((i) =>
-      i.id === editingItem.id
-        ? { ...i, title: editTitle, content: editingItem.item_type !== "list" ? editNote : i.content }
-        : i
-    ));
+    // Optimistic update so the card reflects changes immediately
+    const snapshot = editingItem;
+    setItems((prev) => prev.map((i) => {
+      if (i.id !== snapshot.id) return i;
+      return {
+        ...i,
+        title: editTitle,
+        content: snapshot.item_type !== "list" ? editNote : i.content,
+        checklist_items: snapshot.item_type === "list"
+          ? editChecklist.filter((ci) => ci.text.trim()).map((ci, idx) => ({
+              id: i.checklist_items[idx]?.id,
+              text: ci.text,
+              checked: ci.checked,
+              position: idx,
+            }))
+          : i.checklist_items,
+      };
+    }));
     editClose.close(() => setEditingItem(null));
 
     const res = await fetch(`/api/items/${editingItem.id}`, {
