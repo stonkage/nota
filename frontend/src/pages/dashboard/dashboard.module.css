@@ -1674,17 +1674,31 @@
 
 /* ── Label colour picker ─────────────────────────────────────────────────── */
 
-.labelChipRow {
+.labelChipSelected {
+  outline: 2px solid var(--text-primary);
+  outline-offset: 1px;
+}
+
+.labelColorPickerPanel {
   display: flex;
   flex-direction: column;
-  gap: 0.25rem;
+  gap: 0.35rem;
+  background: var(--bg-secondary);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 0.5rem 0.65rem;
   margin-bottom: 0.25rem;
+}
+
+.labelColorPickerHint {
+  font-size: 0.78rem;
+  color: var(--text-secondary);
 }
 
 .labelColorPicker {
   display: flex;
-  gap: 0.3rem;
-  padding-left: 0.25rem;
+  gap: 0.35rem;
+  flex-wrap: wrap;
 }
 
 .labelColorDot {
@@ -1834,3 +1848,9 @@
   overflow: hidden;
   max-height: 8rem;
 }
+
+/* Syntax highlight token colours */
+.codeKw  { color: #8ab4f8; font-weight: 600; }
+.codeStr { color: #81c995; }
+.codeCmt { color: #9aa0a6; font-style: italic; }
+.codeNum { color: #fc9c4a; }

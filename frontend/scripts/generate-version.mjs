@@ -26,10 +26,13 @@ function git(cmd) {
   }
 }
 
-const commitCount = git("git rev-list --count HEAD") ?? "0";
-const shortHash = git("git rev-parse --short HEAD") ?? "unknown";
-const version = `${pkg.version.replace(/\.\d+$/, "")}.${commitCount}`;
-const buildVersion = `${version} (${shortHash})`;
+const commitCount = git("git rev-list --count HEAD");
+const shortHash = git("git rev-parse --short HEAD");
+const buildDate = new Date().toISOString().slice(0, 10);
+const version = commitCount
+  ? `${pkg.version.replace(/\.\d+$/, "")}.${commitCount}`
+  : pkg.version;
+const buildVersion = shortHash ? `${version} (${shortHash})` : `${version} (${buildDate})`;
 
 const outDir = join(rootDir, "src", "generated");
 mkdirSync(outDir, { recursive: true });

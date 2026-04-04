@@ -120,6 +120,34 @@ interface ManagedUser {
 
 // ── Helpers ───────────────────────────────────────────────────────────────
 
+/** Minimal regex-based syntax highlighter — returns an array of {text, cls} tokens. */
+function tokenise(code: string, lang: string): { text: string; cls: string }[] {
+  const tokens: { text: string; cls: string }[] = [];
+  const keywords: Record<string, string[]> = {
+    javascript: ["const","let","var","function","return","if","else","for","while","class","import","export","from","default","new","this","typeof","instanceof","true","false","null","undefined","async","await","try","catch","throw"],
+    typescript: ["const","let","var","function","return","if","else","for","while","class","import","export","from","default","new","this","typeof","instanceof","true","false","null","undefined","async","await","try","catch","throw","type","interface","extends","implements","enum","as","keyof","readonly"],
+    python: ["def","return","if","elif","else","for","while","class","import","from","as","True","False","None","and","or","not","in","is","lambda","try","except","finally","with","yield","pass","break","continue","raise","del","global","nonlocal"],
+    bash: ["if","then","else","fi","for","do","done","while","case","esac","function","return","in","echo","exit","export","source","local","readonly","unset"],
+    sql: ["SELECT","FROM","WHERE","JOIN","LEFT","RIGHT","INNER","OUTER","ON","AND","OR","NOT","IN","AS","INSERT","INTO","VALUES","UPDATE","SET","DELETE","CREATE","TABLE","INDEX","DROP","ALTER","ADD","COLUMN","PRIMARY","KEY","UNIQUE","NULL","IS","ORDER","BY","GROUP","HAVING","LIMIT","OFFSET","DISTINCT","COUNT","SUM","AVG","MAX","MIN"],
+    json: [],
+    html: ["html","head","body","div","span","p","a","img","ul","ol","li","input","form","button","script","style","link","meta","title"],
+    css: ["color","background","margin","padding","border","display","flex","grid","font","width","height","position","top","left","right","bottom","z-index","opacity","transform","transition"],
+  };
+  const kws = new Set((keywords[lang] ?? keywords.javascript).map((k) => k.toLowerCase()));
+
+  // Simple token regex: strings, comments, numbers, words, punctuation
+  const re = /("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|`(?:[^`\\]|\\.)*`)|(\/\/[^\n]*|#[^\n]*|\/\*[\s\S]*?\*\/)|(0x[0-9a-fA-F]+|\b\d+\.?\d*\b)|([a-zA-Z_$][a-zA-Z0-9_$]*)|(\s+)|([\s\S])/g;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(code)) !== null) {
+    if (m[1]) tokens.push({ text: m[1], cls: "codeStr" });
+    else if (m[2]) tokens.push({ text: m[2], cls: "codeCmt" });
+    else if (m[3]) tokens.push({ text: m[3], cls: "codeNum" });
+    else if (m[4]) tokens.push({ text: m[4], cls: kws.has(m[4].toLowerCase()) ? "codeKw" : "" });
+    else tokens.push({ text: m[5] ?? m[6] ?? "", cls: "" });
+  }
+  return tokens;
+}
+
 function resizeImageToBase64(file: File, size: number): Promise<string> {
   return new Promise((resolve, reject) => {
     const img = new Image();
@@ -164,6 +192,7 @@ function DashboardPage({ user }: { user: SessionUser }) {
   const [labelsModalItem, setLabelsModalItem] = useState<Item | null>(null);
   const [labelsModalInput, setLabelsModalInput] = useState("");
   const [labelsModalList, setLabelsModalList] = useState<string[]>([]);
+  const [labelColorTarget, setLabelColorTarget] = useState<string | null>(null);
   const [shareModalItem, setShareModalItem] = useState<Item | null>(null);
   const [allUsers, setAllUsers] = useState<{ id: number; username: string; display_name: string | null }[]>([]);
 
@@ -1674,52 +1703,67 @@ function DashboardPage({ user }: { user: SessionUser }) {
               </button>
             </div>
             <div className={styles.settingsBody}>
+              {/* Chips — click to select for colour picking */}
               <div className={styles.labelRow}>
                 {labelsModalList.map((l) => (
-                  <div key={l} className={styles.labelChipRow}>
-                    <span className={styles.labelChip} style={{ background: labelColors[l] ?? "var(--accent)", color: "#202124" }}>
-                      {l}
-                      <button onClick={() => setLabelsModalList((p) => p.filter((x) => x !== l))}>✕</button>
-                    </span>
-                    <div className={styles.labelColorPicker}>
-                      {LABEL_PALETTE.map((c) => (
-                        <button key={c} className={`${styles.labelColorDot} ${(labelColors[l] ?? LABEL_PALETTE[0]) === c ? styles.labelColorDotActive : ""}`}
-                          style={{ background: c }}
-                          onClick={() => {
-                            setLabelColors((prev) => ({ ...prev, [l]: c }));
-                            void fetch("/api/me/labels", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: l, color: c }) });
-                          }} />
-                      ))}
-                    </div>
-                  </div>
+                  <span
+                    key={l}
+                    className={`${styles.labelChip} ${labelColorTarget === l ? styles.labelChipSelected : ""}`}
+                    style={{ background: labelColors[l] ?? "var(--accent)", color: "#202124" }}
+                    onClick={() => setLabelColorTarget((p) => p === l ? null : l)}
+                  >
+                    {l}
+                    <button onClick={(e) => { e.stopPropagation(); setLabelsModalList((p) => p.filter((x) => x !== l)); if (labelColorTarget === l) setLabelColorTarget(null); }}>✕</button>
+                  </span>
                 ))}
-                <div className={styles.labelInputRow}>
-                  <input
-                    className={styles.labelInput}
-                    placeholder="Add label…"
-                    value={labelsModalInput}
-                    onChange={(e) => setLabelsModalInput(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") {
-                        e.preventDefault();
-                        const v = labelsModalInput.trim().toLowerCase();
-                        if (v && !labelsModalList.includes(v)) setLabelsModalList((p) => [...p, v]);
-                        setLabelsModalInput("");
-                      }
-                    }}
-                    autoFocus
-                  />
-                  {labelsModalInput.trim() && (
-                    <button className={styles.labelAddBtn} onClick={() => {
+              </div>
+
+              {/* Colour picker — shown when a label is selected */}
+              {labelColorTarget && labelsModalList.includes(labelColorTarget) && (
+                <div className={styles.labelColorPickerPanel}>
+                  <span className={styles.labelColorPickerHint}>Colour for <strong>{labelColorTarget}</strong></span>
+                  <div className={styles.labelColorPicker}>
+                    {LABEL_PALETTE.map((c) => (
+                      <button key={c}
+                        className={`${styles.labelColorDot} ${(labelColors[labelColorTarget] ?? LABEL_PALETTE[0]) === c ? styles.labelColorDotActive : ""}`}
+                        style={{ background: c }}
+                        onClick={() => {
+                          setLabelColors((prev) => ({ ...prev, [labelColorTarget]: c }));
+                          void fetch("/api/me/labels", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: labelColorTarget, color: c }) });
+                        }} />
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Add label input */}
+              <div className={styles.labelInputRow}>
+                <input
+                  className={styles.labelInput}
+                  placeholder="Add label…"
+                  value={labelsModalInput}
+                  onChange={(e) => setLabelsModalInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
                       const v = labelsModalInput.trim().toLowerCase();
                       if (v && !labelsModalList.includes(v)) setLabelsModalList((p) => [...p, v]);
                       setLabelsModalInput("");
-                    }}>+</button>
-                  )}
-                </div>
+                    }
+                  }}
+                  autoFocus
+                />
+                {labelsModalInput.trim() && (
+                  <button className={styles.labelAddBtn} onClick={() => {
+                    const v = labelsModalInput.trim().toLowerCase();
+                    if (v && !labelsModalList.includes(v)) setLabelsModalList((p) => [...p, v]);
+                    setLabelsModalInput("");
+                  }}>+</button>
+                )}
               </div>
+
               <div className={styles.settingsBtnRow}>
-                <button className={styles.btnGhost} onClick={() => setLabelsModalItem(null)}>Cancel</button>
+                <button className={styles.btnGhost} onClick={() => { setLabelsModalItem(null); setLabelColorTarget(null); }}>Cancel</button>
                 <button className={styles.btnAccent} onClick={() => void saveLabels()}>Save</button>
               </div>
             </div>
@@ -2286,7 +2330,12 @@ function NoteCard({
       {item.item_type === "code" && item.content && (
         <div className={styles.cardCodeBlock}>
           {item.code_language && <span className={styles.cardCodeLang}>{item.code_language}</span>}
-          <pre className={styles.cardCodePre}>{item.content.slice(0, 200)}{item.content.length > 200 ? "…" : ""}</pre>
+          <pre className={styles.cardCodePre}>
+            {tokenise(item.content.slice(0, 300), item.code_language ?? "javascript").map((t, i) =>
+              t.cls ? <span key={i} className={styles[t.cls as keyof typeof styles]}>{t.text}</span> : t.text
+            )}
+            {item.content.length > 300 ? "…" : ""}
+          </pre>
         </div>
       )}
       {item.item_type !== "image" && item.item_type !== "drawing" && item.item_type !== "code" && item.content && (
