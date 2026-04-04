@@ -211,6 +211,13 @@ function DashboardPage({ user }: { user: SessionUser }) {
   const [editTitle, setEditTitle] = useState("");
   const [editNote, setEditNote] = useState("");
   const [editChecklist, setEditChecklist] = useState<{ text: string; checked: boolean }[]>([]);
+  // Ref so saveEdit always reads the latest checklist regardless of render timing
+  const editChecklistRef = useRef<{ text: string; checked: boolean }[]>([]);
+  editChecklistRef.current = editChecklist;
+  const editTitleRef = useRef("");
+  editTitleRef.current = editTitle;
+  const editNoteRef = useRef("");
+  editNoteRef.current = editNote;
   const [editLabels, setEditLabels] = useState<string[]>([]);
   const [editLabelInput, setEditLabelInput] = useState("");
 
@@ -590,26 +597,31 @@ function DashboardPage({ user }: { user: SessionUser }) {
 
   async function saveEdit() {
     if (!editingItem) return;
+    // Read from refs to guarantee latest values even if render hasn't committed yet
+    const currentChecklist = editChecklistRef.current;
+    const currentTitle = editTitleRef.current;
+    const currentNote = editNoteRef.current;
+    const snapshot = editingItem;
+
     const body =
-      editingItem.item_type === "list"
+      snapshot.item_type === "list"
         ? {
-            title: editTitle,
-            checklist_items: editChecklist
+            title: currentTitle,
+            checklist_items: currentChecklist
               .filter((ci) => ci.text.trim())
               .map((ci, i) => ({ text: ci.text, checked: ci.checked, position: i })),
           }
-        : { title: editTitle, content: editNote };
+        : { title: currentTitle, content: currentNote };
 
     // Optimistic update so the card reflects changes immediately
-    const snapshot = editingItem;
     setItems((prev) => prev.map((i) => {
       if (i.id !== snapshot.id) return i;
       return {
         ...i,
-        title: editTitle,
-        content: snapshot.item_type !== "list" ? editNote : i.content,
+        title: currentTitle,
+        content: snapshot.item_type !== "list" ? currentNote : i.content,
         checklist_items: snapshot.item_type === "list"
-          ? editChecklist.filter((ci) => ci.text.trim()).map((ci, idx) => ({
+          ? currentChecklist.filter((ci) => ci.text.trim()).map((ci, idx) => ({
               id: i.checklist_items[idx]?.id,
               text: ci.text,
               checked: ci.checked,
