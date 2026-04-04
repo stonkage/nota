@@ -594,12 +594,23 @@ function DashboardPage({ user }: { user: SessionUser }) {
       editingItem.item_type === "list"
         ? {
             title: editTitle,
-            labels: editLabels,
             checklist_items: editChecklist
               .filter((ci) => ci.text.trim())
               .map((ci, i) => ({ text: ci.text, checked: ci.checked, position: i })),
           }
-        : { title: editTitle, content: editNote, labels: editLabels };
+        : { title: editTitle, content: editNote };
+
+    // Optimistic update so the card refreshes immediately
+    setItems((prev) => prev.map((i) =>
+      i.id === editingItem.id
+        ? { ...i, title: editTitle,
+            content: editingItem.item_type !== "list" ? editNote : i.content,
+            checklist_items: editingItem.item_type === "list"
+              ? editChecklist.filter((ci) => ci.text.trim()).map((ci, idx) => ({ ...ci, id: i.checklist_items[idx]?.id ?? idx, position: idx }))
+              : i.checklist_items }
+        : i
+    ));
+    editClose.close(() => setEditingItem(null));
 
     const res = await fetch(`/api/items/${editingItem.id}`, {
       method: "PUT",
@@ -609,7 +620,6 @@ function DashboardPage({ user }: { user: SessionUser }) {
     if (res.ok) {
       const updated = (await res.json()) as Item;
       setItems((prev) => prev.map((i) => (i.id === updated.id ? updated : i)));
-      editClose.close(() => setEditingItem(null));
     }
   }
 
@@ -1565,28 +1575,6 @@ function DashboardPage({ user }: { user: SessionUser }) {
               )}
             </div>
             <div className={styles.composeFooter}>
-              <div className={styles.labelRow}>
-                {composeLabels.map((l) => (
-                  <span key={l} className={styles.labelChip}>
-                    {l}
-                    <button onClick={() => setComposeLabels((p) => p.filter((x) => x !== l))}>✕</button>
-                  </span>
-                ))}
-                <div className={styles.labelInputRow}>
-                  <input
-                    className={styles.labelInput}
-                    placeholder="Add label…"
-                    value={composeLabelInput}
-                    onChange={(e) => setComposeLabelInput(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") { e.preventDefault(); addComposeLabel(); }
-                    }}
-                  />
-                  {composeLabelInput.trim() && (
-                    <button className={styles.labelAddBtn} onClick={addComposeLabel}>+</button>
-                  )}
-                </div>
-              </div>
               <div className={styles.composeActions}>
                 <button className={styles.btnGhost} onClick={resetCompose}>Close</button>
                 <button className={styles.btnAccent} onClick={() => void createItem()}>Save</button>
@@ -1679,33 +1667,11 @@ function DashboardPage({ user }: { user: SessionUser }) {
                 </div>
               )}
             </div>
-            <div className={styles.composeFooter}>
-              <div className={styles.labelRow}>
-                {editLabels.map((l) => (
-                  <span key={l} className={styles.labelChip}>
-                    {l}
-                    <button onClick={() => setEditLabels((p) => p.filter((x) => x !== l))}>✕</button>
-                  </span>
-                ))}
-                <div className={styles.labelInputRow}>
-                  <input
-                    className={styles.labelInput}
-                    placeholder="Add label…"
-                    value={editLabelInput}
-                    onChange={(e) => setEditLabelInput(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") { e.preventDefault(); addEditLabel(); }
-                    }}
-                  />
-                  {editLabelInput.trim() && (
-                    <button className={styles.labelAddBtn} onClick={addEditLabel}>+</button>
-                  )}
-                </div>
-              </div>
-              {editingItem?.is_shared_with_me && (
+            {editingItem?.is_shared_with_me && (
+              <div className={styles.composeFooter}>
                 <p className={styles.sharedBadge}>Shared by {editingItem.owner_username}</p>
-              )}
-            </div>
+              </div>
+            )}
           </div>
         </div>
       )}
