@@ -408,7 +408,7 @@
   z-index: 200;
   display: flex;
   align-items: flex-end;
-  animation: overlayIn 0.25s ease;
+  animation: overlayIn 0.3s ease;
 }
 
 .cardMenuSheet {
@@ -416,7 +416,7 @@
   background: var(--bg-card);
   border-radius: 16px 16px 0 0;
   padding: 0.5rem 0 1.5rem;
-  animation: sheetUp 0.35s cubic-bezier(0.32, 0.72, 0, 1);
+  animation: sheetUp 0.42s cubic-bezier(0.32, 0.72, 0, 1);
 }
 
 .cardMenuHandle {
@@ -468,7 +468,7 @@
   .cardMenuSheet {
     width: min(320px, 95vw);
     border-radius: 12px;
-    animation: scaleIn 0.18s cubic-bezier(0.32, 0.72, 0, 1);
+    animation: scaleIn 0.32s cubic-bezier(0.32, 0.72, 0, 1);
   }
   .cardMenuHandle { display: none; }
 }
@@ -544,24 +544,33 @@
 }
 
 @keyframes sheetUp {
-  from { transform: translateY(100%); }
-  to   { transform: translateY(0); }
+  from { transform: translateY(100%); opacity: 0.6; }
+  to   { transform: translateY(0);    opacity: 1; }
 }
 @keyframes sheetDown {
-  from { transform: translateY(0); }
-  to   { transform: translateY(100%); }
+  from { transform: translateY(0);    opacity: 1; }
+  to   { transform: translateY(100%); opacity: 0.6; }
+}
+
+@keyframes slideInRight {
+  from { transform: translateX(100%); }
+  to   { transform: translateX(0); }
+}
+@keyframes slideOutRight {
+  from { transform: translateX(0); }
+  to   { transform: translateX(100%); }
 }
 
 @keyframes scaleIn {
-  from { opacity: 0; transform: scale(0.95) translateY(8px); }
+  from { opacity: 0; transform: scale(0.96) translateY(10px); }
   to   { opacity: 1; transform: scale(1)    translateY(0); }
 }
 @keyframes scaleOut {
   from { opacity: 1; transform: scale(1)    translateY(0); }
-  to   { opacity: 0; transform: scale(0.95) translateY(8px); }
+  to   { opacity: 0; transform: scale(0.96) translateY(10px); }
 }
 
-/* Dimmed overlay (edit / profile / settings) */
+/* Dimmed overlay (profile / settings / labels / share) */
 .modalOverlay {
   position: fixed;
   inset: 0;
@@ -571,10 +580,10 @@
   justify-content: center;
   z-index: 100;
   padding: 1rem;
-  animation: overlayIn 0.18s ease;
+  animation: overlayIn 0.3s ease;
 }
 .modalOverlay.closing {
-  animation: overlayOut 0.18s ease forwards;
+  animation: overlayOut 0.25s ease forwards;
 }
 
 /* Compose: full-screen slide-up sheet on mobile */
@@ -584,10 +593,10 @@
   z-index: 100;
   display: flex;
   flex-direction: column;
-  animation: overlayIn 0.15s ease;
+  animation: overlayIn 0.25s ease;
 }
 .composeOverlay.closing {
-  animation: overlayOut 0.2s ease forwards;
+  animation: overlayOut 0.28s ease forwards;
 }
 
 .composeSheet {
@@ -596,10 +605,21 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  animation: sheetUp 0.22s cubic-bezier(0.32, 0.72, 0, 1);
+  animation: sheetUp 0.38s cubic-bezier(0.32, 0.72, 0, 1);
 }
 .composeOverlay.closing .composeSheet {
-  animation: sheetDown 0.2s cubic-bezier(0.32, 0.72, 0, 1) forwards;
+  animation: sheetDown 0.3s cubic-bezier(0.32, 0.72, 0, 1) forwards;
+}
+
+/* Edit overlay: slides in from the right like a new page */
+.editOverlay {
+  animation: none !important;
+}
+.editOverlay .composeSheet {
+  animation: slideInRight 0.35s cubic-bezier(0.32, 0.72, 0, 1) !important;
+}
+.editOverlay.closing .composeSheet {
+  animation: slideOutRight 0.3s cubic-bezier(0.32, 0.72, 0, 1) forwards !important;
 }
 
 /* Desktop: compose gets a centred panel; edit stays full-screen */
@@ -611,7 +631,7 @@
     padding: 1rem;
   }
   .composeOverlay:not(.editOverlay).closing {
-    animation: overlayOut 0.18s ease forwards;
+    animation: overlayOut 0.28s ease forwards;
   }
   .composeOverlay:not(.editOverlay) .composeSheet {
     flex: unset;
@@ -621,46 +641,60 @@
     border-radius: 8px;
     border: 1px solid var(--border);
     box-shadow: 0 8px 32px rgba(0,0,0,0.6);
-    animation: scaleIn 0.2s cubic-bezier(0.32, 0.72, 0, 1);
+    animation: scaleIn 0.32s cubic-bezier(0.32, 0.72, 0, 1);
   }
   .composeOverlay:not(.editOverlay).closing .composeSheet {
-    animation: scaleOut 0.18s cubic-bezier(0.32, 0.72, 0, 1) forwards;
+    animation: scaleOut 0.28s cubic-bezier(0.32, 0.72, 0, 1) forwards;
   }
 }
 
-/* Edit header bar (shown in full-screen edit modal) */
+/* Edit header — mirrors the main app header */
 .editHeader {
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  padding: 0.5rem 0.75rem;
+  padding: 0 0.75rem;
+  height: 64px;
   flex-shrink: 0;
+  background: var(--bg-primary);
   border-bottom: 1px solid var(--border);
+  z-index: 1;
 }
 .editHeaderBack {
   background: none;
   border: none;
   color: var(--text-secondary);
-  padding: 0.4rem;
+  padding: 0.5rem;
   border-radius: 50%;
   display: flex;
   align-items: center;
+  justify-content: center;
   cursor: pointer;
-  transition: background 0.15s;
+  flex-shrink: 0;
+  transition: background 0.2s, color 0.2s;
 }
 .editHeaderBack:hover { background: var(--bg-hover); color: var(--text-primary); }
+.editHeaderTitle {
+  flex: 1;
+  font-size: 1rem;
+  font-weight: 500;
+  color: var(--text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .editHeaderSave {
-  margin-left: auto;
-  padding: 0.35rem 1rem;
+  padding: 0.4rem 1.1rem;
   background: var(--accent);
   border: none;
   border-radius: var(--radius);
   color: #202124;
   font-family: inherit;
-  font-size: 0.85rem;
+  font-size: 0.875rem;
   font-weight: 600;
   cursor: pointer;
-  transition: background 0.15s;
+  flex-shrink: 0;
+  transition: background 0.2s;
 }
 .editHeaderSave:hover { background: var(--accent-dark); }
 
@@ -984,8 +1018,11 @@
   max-width: 560px;
   max-height: 90dvh;
   max-height: 90vh;
-  animation: scaleIn 0.25s cubic-bezier(0.32, 0.72, 0, 1);
+  animation: scaleIn 0.32s cubic-bezier(0.32, 0.72, 0, 1);
   overflow-y: auto;
+}
+.modalOverlay.closing .settingsModal {
+  animation: scaleOut 0.28s cubic-bezier(0.32, 0.72, 0, 1) forwards;
 }
 
 .smallModal {

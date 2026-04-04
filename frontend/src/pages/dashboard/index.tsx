@@ -150,10 +150,10 @@ function DashboardPage({ user }: { user: SessionUser }) {
   const [showSettings, setShowSettings] = useState(false);
   const [showProfile, setShowProfile] = useState(false);
 
-  const composeClose = useCloseModal(200);
-  const editClose = useCloseModal(200);
-  const profileClose = useCloseModal(200);
-  const settingsClose = useCloseModal(200);
+  const composeClose = useCloseModal(300);
+  const editClose = useCloseModal(310);
+  const profileClose = useCloseModal(280);
+  const settingsClose = useCloseModal(280);
 
   const [cardMenuOpen, setCardMenuOpen] = useState<Item | null>(null);
   const [labelsModalItem, setLabelsModalItem] = useState<Item | null>(null);
@@ -1601,9 +1601,12 @@ function DashboardPage({ user }: { user: SessionUser }) {
         <div className={`${styles.composeOverlay} ${styles.editOverlay}${editClose.closing ? ` ${styles.closing}` : ""}`}>
           <div className={styles.composeSheet}>
             <div className={styles.editHeader}>
-              <button className={styles.editHeaderBack} onClick={() => editClose.close(() => setEditingItem(null))} title="Back">
+              <button className={styles.editHeaderBack} onClick={() => void saveEdit()} title="Save and go back">
                 <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z"/></svg>
               </button>
+              <span className={styles.editHeaderTitle}>
+                {editingItem.item_type === "list" ? "Edit list" : "Edit note"}
+              </span>
               <button className={styles.editHeaderSave} onClick={() => void saveEdit()}>Save</button>
             </div>
             <div className={styles.composeBody}>
