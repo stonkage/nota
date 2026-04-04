@@ -154,6 +154,7 @@ function DashboardPage({ user }: { user: SessionUser }) {
   const editClose = useCloseModal(310);
   const profileClose = useCloseModal(280);
   const settingsClose = useCloseModal(280);
+  const fabClose = useCloseModal(220);
 
   const [cardMenuOpen, setCardMenuOpen] = useState<Item | null>(null);
   const [labelsModalItem, setLabelsModalItem] = useState<Item | null>(null);
@@ -1078,22 +1079,22 @@ function DashboardPage({ user }: { user: SessionUser }) {
         {/* ── FAB ── */}
         {canEdit && !inTrash && !inArchive && (
           <>
-            {fabOpen && <div className={styles.fabBackdrop} onClick={() => setFabOpen(false)} />}
-            <div className={styles.fabGroup}>
+            {fabOpen && <div className={styles.fabBackdrop} onClick={() => fabClose.close(() => setFabOpen(false))} />}
+            <div className={`${styles.fabGroup}${fabClose.closing ? ` ${styles.fabClosing}` : ""}`}>
               {fabOpen && (
                 <>
-                  <button className={styles.fabSub} onClick={() => { setComposeType("image"); setComposing(true); setFabOpen(false); }}>
+                  <button className={styles.fabSub} onClick={() => { setComposeType("image"); setComposing(true); fabClose.close(() => setFabOpen(false)); }}>
                     <IconImage /><span className={styles.fabLabel}>Image</span>
                   </button>
-                  <button className={styles.fabSub} onClick={() => { setComposeType("list"); setComposing(true); setFabOpen(false); }}>
+                  <button className={styles.fabSub} onClick={() => { setComposeType("list"); setComposing(true); fabClose.close(() => setFabOpen(false)); }}>
                     <IconList /><span className={styles.fabLabel}>List</span>
                   </button>
-                  <button className={styles.fabSub} onClick={() => { setComposeType("note"); setComposing(true); setFabOpen(false); }}>
+                  <button className={styles.fabSub} onClick={() => { setComposeType("note"); setComposing(true); fabClose.close(() => setFabOpen(false)); }}>
                     <IconNote /><span className={styles.fabLabel}>Note</span>
                   </button>
                 </>
               )}
-              <button className={`${styles.fab} ${fabOpen ? styles.fabRotated : ""}`} title="New item" onClick={() => setFabOpen((o) => !o)}>
+              <button className={`${styles.fab} ${fabOpen ? styles.fabRotated : ""}`} title="New item" onClick={() => { if (fabOpen) { fabClose.close(() => setFabOpen(false)); } else { setFabOpen(true); } }}>
                 <IconPlus />
               </button>
             </div>

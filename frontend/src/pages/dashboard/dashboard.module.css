@@ -514,6 +514,10 @@
   from { opacity: 0; transform: translateY(12px) scale(0.92); }
   to   { opacity: 1; transform: translateY(0)    scale(1); }
 }
+@keyframes fabSubOut {
+  from { opacity: 1; transform: translateY(0)    scale(1); }
+  to   { opacity: 0; transform: translateY(12px) scale(0.92); }
+}
 
 .fabSub {
   display: flex;
@@ -535,6 +539,11 @@
 .fabSub:nth-child(2) { animation-delay: 0.02s; }
 .fabSub:nth-child(3) { animation-delay: 0s; }
 .fabSub:hover { background: var(--bg-hover); }
+
+.fabClosing .fabSub {
+  animation: fabSubOut 0.22s cubic-bezier(0.32, 0.72, 0, 1) both !important;
+  animation-delay: 0s !important;
+}
 
 .fabLabel {
   font-size: 0.9rem;
