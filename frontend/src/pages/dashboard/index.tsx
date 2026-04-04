@@ -1607,7 +1607,9 @@ function DashboardPage({ user }: { user: SessionUser }) {
               <span className={styles.editHeaderTitle}>
                 {editingItem.item_type === "list" ? "Edit list" : "Edit note"}
               </span>
-              <button className={styles.editHeaderSave} onClick={() => void saveEdit()}>Save</button>
+              <button className={styles.hamburger} onClick={() => setCardMenuOpen(editingItem)} title="Actions">
+                <IconMenu />
+              </button>
             </div>
             <div className={styles.composeBody}>
               <input
