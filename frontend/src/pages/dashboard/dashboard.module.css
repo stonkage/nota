@@ -433,6 +433,12 @@
   margin-bottom: 0.25rem;
 }
 
+.cardMenuMeta {
+  font-size: 0.72rem;
+  color: var(--text-secondary);
+  padding: 0.25rem 1.25rem 0.5rem;
+}
+
 .cardMenuItem {
   display: flex;
   align-items: center;
@@ -591,18 +597,18 @@
   animation: sheetDown 0.2s cubic-bezier(0.32, 0.72, 0, 1) forwards;
 }
 
-/* Desktop: centred panel instead of full-screen sheet */
+/* Desktop: compose gets a centred panel; edit stays full-screen */
 @media (min-width: 640px) {
-  .composeOverlay {
+  .composeOverlay:not(.editOverlay) {
     background: rgba(0,0,0,0.6);
     align-items: center;
     justify-content: center;
     padding: 1rem;
   }
-  .composeOverlay.closing {
+  .composeOverlay:not(.editOverlay).closing {
     animation: overlayOut 0.18s ease forwards;
   }
-  .composeSheet {
+  .composeOverlay:not(.editOverlay) .composeSheet {
     flex: unset;
     width: 100%;
     max-width: 560px;
@@ -612,10 +618,46 @@
     box-shadow: 0 8px 32px rgba(0,0,0,0.6);
     animation: scaleIn 0.2s cubic-bezier(0.32, 0.72, 0, 1);
   }
-  .composeOverlay.closing .composeSheet {
+  .composeOverlay:not(.editOverlay).closing .composeSheet {
     animation: scaleOut 0.18s cubic-bezier(0.32, 0.72, 0, 1) forwards;
   }
 }
+
+/* Edit header bar (shown in full-screen edit modal) */
+.editHeader {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 0.75rem;
+  flex-shrink: 0;
+  border-bottom: 1px solid var(--border);
+}
+.editHeaderBack {
+  background: none;
+  border: none;
+  color: var(--text-secondary);
+  padding: 0.4rem;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.editHeaderBack:hover { background: var(--bg-hover); color: var(--text-primary); }
+.editHeaderSave {
+  margin-left: auto;
+  padding: 0.35rem 1rem;
+  background: var(--accent);
+  border: none;
+  border-radius: var(--radius);
+  color: #202124;
+  font-family: inherit;
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.editHeaderSave:hover { background: var(--accent-dark); }
 
 /* Content area scrolls; footer is pinned at bottom */
 .composeBody {

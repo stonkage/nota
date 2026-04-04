@@ -651,6 +651,20 @@ function DashboardPage({ user }: { user: SessionUser }) {
     if (res.status === 204) setItems((prev) => prev.filter((i) => i.id !== id));
   }
 
+  async function copyItem(item: Item) {
+    const body = item.item_type === "list"
+      ? { title: `${item.title} (copy)`, item_type: "list" as const, labels: item.labels,
+          checklist_items: item.checklist_items.map((ci, i) => ({ text: ci.text, checked: false, position: i })) }
+      : { title: `${item.title} (copy)`, content: item.content, item_type: item.item_type, labels: item.labels };
+    const res = await fetch("/api/items", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+    });
+    if (res.ok) {
+      const newItem = (await res.json()) as Item;
+      setItems((prev) => [newItem, ...prev]);
+    }
+  }
+
   async function emptyTrash() {
     if (!confirm("Permanently delete all items in trash? This cannot be undone.")) return;
     await Promise.all(trashed.map((i) => fetch(`/api/items/${i.id}`, { method: "DELETE" })));
@@ -1327,6 +1341,9 @@ function DashboardPage({ user }: { user: SessionUser }) {
             <div className={styles.cardMenuTitle}>
               {cardMenuOpen.title || (cardMenuOpen.item_type === "list" ? "List" : "Note")}
             </div>
+            <div className={styles.cardMenuMeta}>
+              Edited {new Date(cardMenuOpen.updated_at).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}
+            </div>
             {cardMenuOpen.trashed || cardMenuOpen.archived ? (
               <>
                 <button className={styles.cardMenuItem} onClick={() => { const item = cardMenuOpen; setCardMenuOpen(null); void (item.trashed ? restoreItem : unarchiveItem)(item.id); }}>
@@ -1338,11 +1355,14 @@ function DashboardPage({ user }: { user: SessionUser }) {
               </>
             ) : (
               <>
-                <button className={styles.cardMenuItem} onClick={() => { const item = cardMenuOpen; setCardMenuOpen(null); openEdit(item); }}>
-                  <IconEdit /> Edit
-                </button>
                 <button className={`${styles.cardMenuItem} ${cardMenuOpen.pinned ? styles.cardMenuItemActive : ""}`} onClick={() => { const item = cardMenuOpen; setCardMenuOpen(null); void togglePin(item); }}>
                   <IconPin active={cardMenuOpen.pinned} /> {cardMenuOpen.pinned ? "Unpin" : "Pin"}
+                </button>
+                <button className={styles.cardMenuItem} onClick={() => { const item = cardMenuOpen; setCardMenuOpen(null); void copyItem(item); }}>
+                  <IconCopy /> Make a copy
+                </button>
+                <button className={styles.cardMenuItem} onClick={() => { const item = cardMenuOpen; setCardMenuOpen(null); openEdit(item); }}>
+                  <IconLabel /> Labels
                 </button>
                 <button className={styles.cardMenuItem} onClick={() => { const id = cardMenuOpen.id; setCardMenuOpen(null); void archiveItem(id); }}>
                   <IconArchive /> Archive
@@ -1446,8 +1466,14 @@ function DashboardPage({ user }: { user: SessionUser }) {
 
       {/* ── Edit modal ── */}
       {editingItem && (
-        <div className={`${styles.composeOverlay}${editClose.closing ? ` ${styles.closing}` : ""}`}>
+        <div className={`${styles.composeOverlay} ${styles.editOverlay}${editClose.closing ? ` ${styles.closing}` : ""}`}>
           <div className={styles.composeSheet}>
+            <div className={styles.editHeader}>
+              <button className={styles.editHeaderBack} onClick={() => editClose.close(() => setEditingItem(null))} title="Back">
+                <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z"/></svg>
+              </button>
+              <button className={styles.editHeaderSave} onClick={() => void saveEdit()}>Save</button>
+            </div>
             <div className={styles.composeBody}>
               <input
                 className={styles.titleInput}
@@ -1574,10 +1600,6 @@ function DashboardPage({ user }: { user: SessionUser }) {
               {editingItem?.is_shared_with_me && (
                 <p className={styles.sharedBadge}>Shared by {editingItem.owner_username}</p>
               )}
-              <div className={styles.composeActions}>
-                <button className={styles.btnGhost} onClick={() => editClose.close(() => setEditingItem(null))}>Cancel</button>
-                <button className={styles.btnAccent} onClick={() => void saveEdit()}>Save</button>
-              </div>
             </div>
           </div>
         </div>
@@ -1644,6 +1666,14 @@ function IconLabel() {
   return (
     <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" style={{ flexShrink: 0 }}>
       <path d="M17.63 5.84C17.27 5.33 16.67 5 16 5L5 5.01C3.9 5.01 3 5.9 3 7v10c0 1.1.9 1.99 2 1.99L16 19c.67 0 1.27-.33 1.63-.84L22 12l-4.37-6.16z" />
+    </svg>
+  );
+}
+
+function IconCopy() {
+  return (
+    <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" style={{ flexShrink: 0 }}>
+      <path d="M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z"/>
     </svg>
   );
 }
