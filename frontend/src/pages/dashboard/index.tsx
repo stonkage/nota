@@ -1,6 +1,5 @@
 import Head from "next/head";
 import { useEffect, useState, useCallback, useRef } from "react";
-import confetti from "canvas-confetti";
 import { withAuth } from "@/lib/auth";
 import type { SessionUser } from "@/lib/auth";
 import styles from "./dashboard.module.css";
@@ -32,7 +31,8 @@ function applyAccentColor(color: string, dark: string) {
   localStorage.setItem("accentDark", dark);
 }
 
-function fireConfetti() {
+async function fireConfetti() {
+  const { default: confetti } = await import("canvas-confetti");
   void confetti({ particleCount: 120, spread: 70, origin: { y: 0.6 } });
 }
 
@@ -245,6 +245,7 @@ function DashboardPage({ user }: { user: SessionUser }) {
   const [confettiEnabled, setConfettiEnabled] = useState(true);
   const [hideCompleted, setHideCompleted] = useState(false);
   const [visibleTypes, setVisibleTypes] = useState<Set<string>>(new Set(["note", "list", "image", "drawing", "code", "richtext"]));
+  const [sortOrder, setSortOrder] = useState<"newest" | "oldest" | "az">("newest");
   const [textSize, setTextSize] = useState<TextSize>("medium");
   const [accentColor, setAccentColor] = useState(ACCENT_COLORS[0].color);
   const [backupIncludeTrashed, setBackupIncludeTrashed] = useState(false);
@@ -463,6 +464,8 @@ function DashboardPage({ user }: { user: SessionUser }) {
       document.documentElement.style.setProperty("--accent-dark", savedDark);
       setAccentColor(savedAccent);
     }
+    const savedSort = localStorage.getItem("sortOrder") as "newest" | "oldest" | "az" | null;
+    if (savedSort && ["newest", "oldest", "az"].includes(savedSort)) setSortOrder(savedSort);
   }, []);
 
   function toggleVisibleType(type: string) {
@@ -1152,23 +1155,38 @@ function DashboardPage({ user }: { user: SessionUser }) {
     if (activeFilter === "notes" && i.item_type !== "note") return false;
     if (activeFilter === "lists" && i.item_type !== "list") return false;
     if (activeFilter === "images" && i.item_type !== "image") return false;
+    if (activeFilter === "richtext" && i.item_type !== "richtext") return false;
+    if (activeFilter === "drawings" && i.item_type !== "drawing") return false;
+    if (activeFilter === "code" && i.item_type !== "code") return false;
     if (
       activeFilter !== "all" &&
       activeFilter !== "notes" &&
       activeFilter !== "lists" &&
       activeFilter !== "images" &&
+      activeFilter !== "richtext" &&
+      activeFilter !== "drawings" &&
+      activeFilter !== "code" &&
       !(i.labels ?? []).includes(activeFilter)
     )
       return false;
     if (search) {
       const q = search.toLowerCase();
-      return i.title.toLowerCase().includes(q) || (i.content ?? "").toLowerCase().includes(q);
+      const text = i.item_type === "richtext"
+        ? (i.content ?? "").replace(/<[^>]*>/g, "")
+        : (i.content ?? "");
+      return i.title.toLowerCase().includes(q) || text.toLowerCase().includes(q);
     }
     return true;
   });
 
-  const pinned = filtered.filter((i) => i.pinned);
-  const others = filtered.filter((i) => !i.pinned);
+  function sortItems(arr: Item[]) {
+    if (sortOrder === "oldest") return [...arr].sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime());
+    if (sortOrder === "az") return [...arr].sort((a, b) => (a.title || "").localeCompare(b.title || ""));
+    return [...arr].sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+  }
+
+  const pinned = sortItems(filtered.filter((i) => i.pinned));
+  const others = sortItems(filtered.filter((i) => !i.pinned));
 
   const inTrash = activeFilter === "trash";
   const inArchive = activeFilter === "archive";
@@ -1253,6 +1271,30 @@ function DashboardPage({ user }: { user: SessionUser }) {
                 onClick={() => handleFilterClick("images")}
               >
                 <IconImage /> Images
+              </button>
+            )}
+            {visibleTypes.has("richtext") && (
+              <button
+                className={`${styles.navBtn} ${activeFilter === "richtext" ? styles.navActive : ""}`}
+                onClick={() => handleFilterClick("richtext")}
+              >
+                <IconRichText /> Rich Text
+              </button>
+            )}
+            {visibleTypes.has("drawing") && (
+              <button
+                className={`${styles.navBtn} ${activeFilter === "drawings" ? styles.navActive : ""}`}
+                onClick={() => handleFilterClick("drawings")}
+              >
+                <IconDrawing /> Drawings
+              </button>
+            )}
+            {visibleTypes.has("code") && (
+              <button
+                className={`${styles.navBtn} ${activeFilter === "code" ? styles.navActive : ""}`}
+                onClick={() => handleFilterClick("code")}
+              >
+                <IconCode /> Code
               </button>
             )}
             {allLabels.length > 0 && (
@@ -1582,13 +1624,27 @@ function DashboardPage({ user }: { user: SessionUser }) {
                 <div className={styles.settingsField}>
                   <label className={styles.settingsLabel}>Note types</label>
                   <span className={styles.settingsHint}>Show and create only selected types</span>
-                  {(["note", "richtext", "list", "image", "drawing", "code"] as const).map((type) => (
-                    <label key={type} className={styles.settingsCheckRow} style={{ marginTop: "0.375rem" }}>
-                      <input type="checkbox" checked={visibleTypes.has(type)}
-                        onChange={() => toggleVisibleType(type)} />
-                      <span>{{ note: "Text Notes", richtext: "Rich Text", list: "Lists", image: "Images", drawing: "Drawings", code: "Code Snippets" }[type]}</span>
-                    </label>
-                  ))}
+                  <div className={styles.themeToggle} style={{ flexWrap: "wrap", marginTop: "0.375rem" }}>
+                    {(["note", "richtext", "list", "image", "drawing", "code"] as const).map((type) => (
+                      <button key={type}
+                        className={`${styles.themeBtn} ${visibleTypes.has(type) ? styles.themeBtnActive : ""}`}
+                        onClick={() => toggleVisibleType(type)}>
+                        {{ note: "Text Notes", richtext: "Rich Text", list: "Lists", image: "Images", drawing: "Drawings", code: "Code" }[type]}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className={styles.settingsField}>
+                  <label className={styles.settingsLabel}>Default sort order</label>
+                  <div className={styles.themeToggle}>
+                    {([["newest", "Newest first"], ["oldest", "Oldest first"], ["az", "A–Z"]] as const).map(([v, label]) => (
+                      <button key={v}
+                        className={`${styles.themeBtn} ${sortOrder === v ? styles.themeBtnActive : ""}`}
+                        onClick={() => { setSortOrder(v); localStorage.setItem("sortOrder", v); }}>
+                        {label}
+                      </button>
+                    ))}
+                  </div>
                 </div>
               </div>
 
@@ -1681,30 +1737,71 @@ function DashboardPage({ user }: { user: SessionUser }) {
                 </div>
               )}
 
-              {/* Security policy — admin only */}
-              {user.role === "admin" && (
-                <div className={styles.settingsSection}>
-                  <div className={styles.settingsSectionTitle}>Security</div>
-                  <div className={styles.settingsField}>
-                    <label className={styles.settingsLabel}>Minimum password length (0 = no minimum)</label>
-                    <input className={styles.settingsInput} type="number" min={0} max={128} value={settingMinPwLen}
-                      onChange={(e) => setSettingMinPwLen(Math.max(0, Math.min(128, parseInt(e.target.value) || 0)))} />
-                    <span className={styles.settingsHint}>{settingMinPwLen === 0 ? "No minimum" : `At least ${settingMinPwLen} characters`}</span>
-                  </div>
-                  <div className={styles.settingsField}>
-                    <label className={styles.settingsCheckRow}>
-                      <input type="checkbox" checked={settingCaseInsensitive} onChange={(e) => setSettingCaseInsensitive(e.target.checked)} />
-                      <span>Case-insensitive usernames</span>
-                    </label>
-                  </div>
-                  <div className={styles.settingsField}>
-                    <label className={styles.settingsLabel}>Session lifetime (days)</label>
-                    <input className={styles.settingsInput} type="number" min={1} max={365} value={settingSessionDays}
-                      onChange={(e) => setSettingSessionDays(Math.max(1, Math.min(365, parseInt(e.target.value) || 30)))} />
-                    <span className={styles.settingsHint}>How long users stay logged in (applies on next login)</span>
-                  </div>
+              {/* Labels */}
+              <div className={styles.settingsSection}>
+                <div className={styles.settingsSectionTitle}>Labels</div>
+                <div className={styles.labelMgmtList}>
+                  {settingLabels.map((lbl) => (
+                    <div key={lbl.name} className={styles.labelMgmtRow}>
+                      <span className={styles.labelMgmtDot} style={{ background: lbl.color }} />
+                      {settingLabelRenaming === lbl.name ? (
+                        <>
+                          <input
+                            className={styles.labelMgmtRenameInput}
+                            value={settingLabelRenameValue}
+                            onChange={(e) => setSettingLabelRenameValue(e.target.value)}
+                            onKeyDown={(e) => { if (e.key === "Enter") void saveSettingLabelRename(lbl.name); if (e.key === "Escape") setSettingLabelRenaming(null); }}
+                            autoFocus
+                          />
+                          <div className={styles.labelMgmtRenamePalette}>
+                            {LABEL_PALETTE.map((c) => (
+                              <button key={c}
+                                className={`${styles.labelColorDot} ${settingLabelRenameColor === c ? styles.labelColorDotActive : ""}`}
+                                style={{ background: c, width: "18px", height: "18px" }}
+                                onClick={() => setSettingLabelRenameColor(c)} />
+                            ))}
+                          </div>
+                          <button className={styles.btnAccent} style={{ fontSize: "0.75rem", padding: "0.2rem 0.6rem" }} onClick={() => void saveSettingLabelRename(lbl.name)}>Save</button>
+                          <button className={styles.btnGhost} style={{ fontSize: "0.75rem", padding: "0.2rem 0.6rem" }} onClick={() => setSettingLabelRenaming(null)}>Cancel</button>
+                        </>
+                      ) : (
+                        <>
+                          <span className={styles.labelMgmtName}>{lbl.name}</span>
+                          <button className={styles.iconBtn} title="Rename" onClick={() => { setSettingLabelRenaming(lbl.name); setSettingLabelRenameValue(lbl.name); setSettingLabelRenameColor(lbl.color); }}>
+                            <IconEdit />
+                          </button>
+                          <button className={styles.iconBtn} title="Delete" onClick={() => void deleteSettingLabel(lbl.name)}>
+                            <IconTrash />
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  ))}
+                  {settingLabels.length === 0 && <p className={styles.settingsHint}>No labels yet.</p>}
                 </div>
-              )}
+                {/* Create new label */}
+                <div className={styles.labelMgmtAddRow}>
+                  <input
+                    className={styles.labelMgmtAddInput}
+                    placeholder="New label name…"
+                    value={settingLabelNewName}
+                    onChange={(e) => setSettingLabelNewName(e.target.value)}
+                    onKeyDown={(e) => { if (e.key === "Enter") void createSettingLabel(); }}
+                  />
+                  <div className={styles.labelMgmtRenamePalette}>
+                    {LABEL_PALETTE.map((c) => (
+                      <button key={c}
+                        className={`${styles.labelColorDot} ${settingLabelNewColor === c ? styles.labelColorDotActive : ""}`}
+                        style={{ background: c, width: "18px", height: "18px" }}
+                        onClick={() => setSettingLabelNewColor(c)} />
+                    ))}
+                  </div>
+                  <button className={styles.btnAccent} style={{ fontSize: "0.8rem", padding: "0.3rem 0.75rem" }} disabled={!settingLabelNewName.trim()} onClick={() => void createSettingLabel()}>Add</button>
+                </div>
+                {settingLabelMsg && (
+                  <p className={`${styles.settingsMsg} ${settingLabelMsg.ok ? styles.settingsMsgOk : styles.settingsMsgErr}`}>{settingLabelMsg.text}</p>
+                )}
+              </div>
 
               {/* Behaviour — admin only */}
               {user.role === "admin" && (
@@ -1727,6 +1824,31 @@ function DashboardPage({ user }: { user: SessionUser }) {
                   )}
                   <div className={styles.settingsBtnRow}>
                     <button className={styles.btnAccent} onClick={() => void saveAdminSettings()}>Save</button>
+                  </div>
+                </div>
+              )}
+
+              {/* Security policy — admin only */}
+              {user.role === "admin" && (
+                <div className={styles.settingsSection}>
+                  <div className={styles.settingsSectionTitle}>Security policy</div>
+                  <div className={styles.settingsField}>
+                    <label className={styles.settingsLabel}>Minimum password length (0 = no minimum)</label>
+                    <input className={styles.settingsInput} type="number" min={0} max={128} value={settingMinPwLen}
+                      onChange={(e) => setSettingMinPwLen(Math.max(0, Math.min(128, parseInt(e.target.value) || 0)))} />
+                    <span className={styles.settingsHint}>{settingMinPwLen === 0 ? "No minimum" : `At least ${settingMinPwLen} characters`}</span>
+                  </div>
+                  <div className={styles.settingsField}>
+                    <label className={styles.settingsCheckRow}>
+                      <input type="checkbox" checked={settingCaseInsensitive} onChange={(e) => setSettingCaseInsensitive(e.target.checked)} />
+                      <span>Case-insensitive usernames</span>
+                    </label>
+                  </div>
+                  <div className={styles.settingsField}>
+                    <label className={styles.settingsLabel}>Session lifetime (days)</label>
+                    <input className={styles.settingsInput} type="number" min={1} max={365} value={settingSessionDays}
+                      onChange={(e) => setSettingSessionDays(Math.max(1, Math.min(365, parseInt(e.target.value) || 30)))} />
+                    <span className={styles.settingsHint}>How long users stay logged in (applies on next login)</span>
                   </div>
                 </div>
               )}
@@ -1842,72 +1964,6 @@ function DashboardPage({ user }: { user: SessionUser }) {
                   </div>
                 </div>
               )}
-
-              {/* Labels */}
-              <div className={styles.settingsSection}>
-                <div className={styles.settingsSectionTitle}>Labels</div>
-                <div className={styles.labelMgmtList}>
-                  {settingLabels.map((lbl) => (
-                    <div key={lbl.name} className={styles.labelMgmtRow}>
-                      <span className={styles.labelMgmtDot} style={{ background: lbl.color }} />
-                      {settingLabelRenaming === lbl.name ? (
-                        <>
-                          <input
-                            className={styles.labelMgmtRenameInput}
-                            value={settingLabelRenameValue}
-                            onChange={(e) => setSettingLabelRenameValue(e.target.value)}
-                            onKeyDown={(e) => { if (e.key === "Enter") void saveSettingLabelRename(lbl.name); if (e.key === "Escape") setSettingLabelRenaming(null); }}
-                            autoFocus
-                          />
-                          <div className={styles.labelMgmtRenamePalette}>
-                            {LABEL_PALETTE.map((c) => (
-                              <button key={c}
-                                className={`${styles.labelColorDot} ${settingLabelRenameColor === c ? styles.labelColorDotActive : ""}`}
-                                style={{ background: c, width: "18px", height: "18px" }}
-                                onClick={() => setSettingLabelRenameColor(c)} />
-                            ))}
-                          </div>
-                          <button className={styles.btnAccent} style={{ fontSize: "0.75rem", padding: "0.2rem 0.6rem" }} onClick={() => void saveSettingLabelRename(lbl.name)}>Save</button>
-                          <button className={styles.btnGhost} style={{ fontSize: "0.75rem", padding: "0.2rem 0.6rem" }} onClick={() => setSettingLabelRenaming(null)}>Cancel</button>
-                        </>
-                      ) : (
-                        <>
-                          <span className={styles.labelMgmtName}>{lbl.name}</span>
-                          <button className={styles.iconBtn} title="Rename" onClick={() => { setSettingLabelRenaming(lbl.name); setSettingLabelRenameValue(lbl.name); setSettingLabelRenameColor(lbl.color); }}>
-                            <IconEdit />
-                          </button>
-                          <button className={styles.iconBtn} title="Delete" onClick={() => void deleteSettingLabel(lbl.name)}>
-                            <IconTrash />
-                          </button>
-                        </>
-                      )}
-                    </div>
-                  ))}
-                  {settingLabels.length === 0 && <p className={styles.settingsHint}>No labels yet.</p>}
-                </div>
-                {/* Create new label */}
-                <div className={styles.labelMgmtAddRow}>
-                  <input
-                    className={styles.labelMgmtAddInput}
-                    placeholder="New label name…"
-                    value={settingLabelNewName}
-                    onChange={(e) => setSettingLabelNewName(e.target.value)}
-                    onKeyDown={(e) => { if (e.key === "Enter") void createSettingLabel(); }}
-                  />
-                  <div className={styles.labelMgmtRenamePalette}>
-                    {LABEL_PALETTE.map((c) => (
-                      <button key={c}
-                        className={`${styles.labelColorDot} ${settingLabelNewColor === c ? styles.labelColorDotActive : ""}`}
-                        style={{ background: c, width: "18px", height: "18px" }}
-                        onClick={() => setSettingLabelNewColor(c)} />
-                    ))}
-                  </div>
-                  <button className={styles.btnAccent} style={{ fontSize: "0.8rem", padding: "0.3rem 0.75rem" }} disabled={!settingLabelNewName.trim()} onClick={() => void createSettingLabel()}>Add</button>
-                </div>
-                {settingLabelMsg && (
-                  <p className={`${styles.settingsMsg} ${settingLabelMsg.ok ? styles.settingsMsgOk : styles.settingsMsgErr}`}>{settingLabelMsg.text}</p>
-                )}
-              </div>
 
               {/* Account */}
               <div className={styles.settingsSection}>
@@ -2463,7 +2519,7 @@ function DashboardPage({ user }: { user: SessionUser }) {
                             shouldConfetti = checked && next.length > 0 && next.every((ci) => ci.checked);
                             return next;
                           });
-                          if (shouldConfetti && confettiEnabled) fireConfetti();
+                          if (shouldConfetti && confettiEnabled) void fireConfetti();
                         }}
                       />
                       <input
@@ -2788,8 +2844,7 @@ function NoteCard({
         <div className={styles.cardCodeBlock}>
           {item.code_language && (
             <div className={styles.cardCodeLangRow}>
-              <span className={styles.langDot} style={{ background: LANG_COLORS[item.code_language] ?? LANG_COLORS.other }} />
-              <span className={styles.cardCodeLang}>{item.code_language}</span>
+              <span className={styles.cardCodeLangChip}>{item.code_language.toUpperCase()}</span>
             </div>
           )}
           <pre className={styles.cardCodePre}>

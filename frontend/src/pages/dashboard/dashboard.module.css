@@ -1903,6 +1903,20 @@
   margin-bottom: 0.3rem;
 }
 
+.cardCodeLangChip {
+  display: inline-block;
+  font-size: 0.62rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  background: var(--accent);
+  color: #202124;
+  border-radius: 4px;
+  padding: 0.1rem 0.35rem;
+  margin-bottom: 0.3rem;
+  line-height: 1.4;
+}
+
 .cardCodePre {
   margin: 0;
   font-family: "Fira Mono", "Consolas", "Menlo", monospace;
@@ -2012,10 +2026,8 @@
   font-size: 0.875rem;
   color: var(--text-secondary);
   line-height: 1.5;
+  max-height: 7.5rem;
   overflow: hidden;
-  display: -webkit-box;
-  -webkit-line-clamp: 5;
-  -webkit-box-orient: vertical;
 }
 .cardRichContent b, .cardRichContent strong { color: var(--text-primary); }
 .cardRichContent i, .cardRichContent em { font-style: italic; }
