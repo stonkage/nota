@@ -32,8 +32,14 @@ function applyAccentColor(color: string, dark: string) {
 }
 
 async function fireConfetti() {
-  const { default: confetti } = await import("canvas-confetti");
-  void confetti({ particleCount: 120, spread: 70, origin: { y: 0.6 } });
+  if (typeof window === "undefined") return;
+  const mod = await import("canvas-confetti");
+  // canvas-confetti is CJS; webpack wraps as { default: fn } but fallback to mod itself
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const fn = (mod as any).default ?? mod;
+  if (typeof fn === "function") {
+    void (fn as (o: Record<string, unknown>) => void)({ particleCount: 120, spread: 70, origin: { y: 0.6 } });
+  }
 }
 
 /** Animated close: adds `closing` class, waits for animation, then calls `onDone`. */
@@ -2512,14 +2518,12 @@ function DashboardPage({ user }: { user: SessionUser }) {
                         checked={ci.checked}
                         onChange={(e) => {
                           const checked = e.target.checked;
-                          let shouldConfetti = false;
-                          setEditChecklist((d) => {
-                            const next = d.map((x, j) => (j === i ? { ...x, checked } : x));
-                            editChecklistRef.current = next;
-                            shouldConfetti = checked && next.length > 0 && next.every((ci) => ci.checked);
-                            return next;
-                          });
-                          if (shouldConfetti && confettiEnabled) void fireConfetti();
+                          const next = editChecklist.map((x, j) => (j === i ? { ...x, checked } : x));
+                          editChecklistRef.current = next;
+                          setEditChecklist(next);
+                          if (checked && confettiEnabled && next.length > 0 && next.every((ci) => ci.checked)) {
+                            void fireConfetti();
+                          }
                         }}
                       />
                       <input
@@ -2855,7 +2859,7 @@ function NoteCard({
           </pre>
         </div>
       )}
-      {item.item_type !== "image" && item.item_type !== "drawing" && item.item_type !== "code" && item.content && (
+      {item.item_type !== "image" && item.item_type !== "drawing" && item.item_type !== "code" && item.item_type !== "richtext" && item.content && (
         <p className={styles.cardContent}>{item.content}</p>
       )}
       {item.item_type === "list" && item.checklist_items.length > 0 && (
