@@ -92,16 +92,14 @@ interface Item {
 
 const CARD_COLORS: Record<string, string> = {
   default: "var(--card-default)",
-  red:     "var(--card-red)",
-  orange:  "var(--card-orange)",
-  yellow:  "var(--card-yellow)",
-  green:   "var(--card-green)",
-  teal:    "var(--card-teal)",
-  blue:    "var(--card-blue)",
-  purple:  "var(--card-purple)",
-  pink:    "var(--card-pink)",
-  brown:   "var(--card-brown)",
-  grey:    "var(--card-grey)",
+  yellow:  "#fbbc04",
+  blue:    "#8ab4f8",
+  green:   "#81c995",
+  red:     "#f28b82",
+  purple:  "#d7aefb",
+  teal:    "#a8f0e6",
+  pink:    "#fdcfe8",
+  orange:  "#fc9c4a",
 };
 
 const LABEL_PALETTE = ["#fbbc04","#f28b82","#81c995","#8ab4f8","#d7aefb","#a8f0e6","#fdcfe8","#fc9c4a"];
@@ -1020,6 +1018,8 @@ function DashboardPage({ user }: { user: SessionUser }) {
     if (res.ok) {
       const updated = (await res.json()) as Item;
       setItems((prev) => prev.map((i) => (i.id === updated.id ? updated : i)));
+      // Keep editingItem in sync if it's the same card
+      setEditingItem((prev) => prev?.id === id ? { ...prev, color } : prev);
     }
   }
 
@@ -2033,7 +2033,7 @@ function DashboardPage({ user }: { user: SessionUser }) {
             {canEdit && (
               <div className={styles.cardColorRow}>
                 <span className={styles.cardColorLabel}>Background</span>
-                {(["default","red","orange","yellow","green","teal","blue","purple","pink","brown","grey"] as const).map((c) => (
+                {(["default","yellow","blue","green","red","purple","teal","pink","orange"] as const).map((c) => (
                   <button
                     key={c}
                     title={c === "default" ? "Default" : c.charAt(0).toUpperCase() + c.slice(1)}
@@ -2344,10 +2344,12 @@ function DashboardPage({ user }: { user: SessionUser }) {
       )}
 
       {/* ── Edit modal ── */}
-      {editingItem && (
+      {editingItem && (() => {
+        const editBg = editingItem.color !== "default" ? (CARD_COLORS[editingItem.color] ?? undefined) : undefined;
+        return (
         <div className={`${styles.composeOverlay} ${styles.editOverlay}${editClose.closing ? ` ${styles.closing}` : ""}`}>
-          <div className={styles.composeSheet}>
-            <div className={styles.editHeader}>
+          <div className={styles.composeSheet} style={editBg ? { background: editBg } : undefined}>
+            <div className={styles.editHeader} style={editBg ? { background: editBg } : undefined}>
               <button className={styles.editHeaderBack} onClick={() => void saveEdit()} title="Save and go back">
                 <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z"/></svg>
               </button>
@@ -2454,11 +2456,14 @@ function DashboardPage({ user }: { user: SessionUser }) {
                         checked={ci.checked}
                         onChange={(e) => {
                           const checked = e.target.checked;
+                          let shouldConfetti = false;
                           setEditChecklist((d) => {
                             const next = d.map((x, j) => (j === i ? { ...x, checked } : x));
                             editChecklistRef.current = next;
+                            shouldConfetti = checked && next.length > 0 && next.every((ci) => ci.checked);
                             return next;
                           });
+                          if (shouldConfetti && confettiEnabled) fireConfetti();
                         }}
                       />
                       <input
@@ -2514,7 +2519,8 @@ function DashboardPage({ user }: { user: SessionUser }) {
             </div>
           </div>
         </div>
-      )}
+        );
+      })()}
     </>
   );
 }
