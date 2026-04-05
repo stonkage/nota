@@ -60,6 +60,28 @@ class UserListItem(BaseModel):
         from_attributes = True
 
 
+class UserCreate(BaseModel):
+    username: str
+    password: str
+    role: str = "editor"
+    email: str | None = None
+
+    @field_validator("username")
+    @classmethod
+    def validate_username(cls, v: str) -> str:
+        v = v.strip()
+        if len(v) < 3 or len(v) > 50:
+            raise ValueError("Username must be 3–50 characters")
+        return v
+
+    @field_validator("role")
+    @classmethod
+    def validate_role_create(cls, v: str) -> str:
+        if v not in ("admin", "editor", "viewer"):
+            raise ValueError("role must be admin, editor, or viewer")
+        return v
+
+
 class UserRoleUpdate(BaseModel):
     role: str
 
@@ -163,6 +185,35 @@ async def list_users(
 ) -> list[User]:
     result = await db.execute(select(User).order_by(User.created_at.asc()))
     return list(result.scalars().all())
+
+
+@router.post("/users", response_model=UserListItem, status_code=status.HTTP_201_CREATED)
+async def create_user(
+    body: UserCreate,
+    current_user: CurrentUser = Depends(require_role(Role.admin)),
+    db: AsyncSession = Depends(get_db),
+) -> User:
+    min_len = await _get_min_password_length(db)
+    _check_password_length(body.password, min_len)
+
+    existing = await db.execute(select(User).where(User.sub == body.username.lower()))
+    if existing.scalar_one_or_none():
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Username already taken")
+
+    now = datetime.now(timezone.utc)
+    user = User(
+        sub=body.username.lower(),
+        username=body.username.lower(),
+        email=body.email,
+        role=body.role,
+        password_hash=_pwd_context.hash(body.password),
+        created_at=now,
+        last_login=now,
+    )
+    db.add(user)
+    await db.flush()
+    await db.refresh(user)
+    return user
 
 
 @router.patch("/users/{user_id}/role", response_model=UserListItem)

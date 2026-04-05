@@ -1,5 +1,6 @@
 import Head from "next/head";
 import { useEffect, useState, useCallback, useRef } from "react";
+import confetti from "canvas-confetti";
 import { withAuth } from "@/lib/auth";
 import type { SessionUser } from "@/lib/auth";
 import styles from "./dashboard.module.css";
@@ -31,8 +32,7 @@ function applyAccentColor(color: string, dark: string) {
   localStorage.setItem("accentDark", dark);
 }
 
-async function fireConfetti() {
-  const confetti = (await import("canvas-confetti")).default;
+function fireConfetti() {
   void confetti({ particleCount: 120, spread: 70, origin: { y: 0.6 } });
 }
 
@@ -217,6 +217,11 @@ function DashboardPage({ user }: { user: SessionUser }) {
   const [userEditOpen, setUserEditOpen] = useState<ManagedUser | null>(null);
   const [userEditRole, setUserEditRole] = useState("");
   const [resetPwValue, setResetPwValue] = useState("");
+  const [createUserOpen, setCreateUserOpen] = useState(false);
+  const [createUserName, setCreateUserName] = useState("");
+  const [createUserPw, setCreateUserPw] = useState("");
+  const [createUserRole, setCreateUserRole] = useState<"editor" | "viewer" | "admin">("editor");
+  const [createUserMsg, setCreateUserMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
   // Profile state (fetched from /api/me when settings opens)
   const [profile, setProfile] = useState<{
@@ -503,6 +508,8 @@ function DashboardPage({ user }: { user: SessionUser }) {
     setSettingAdminMsg(null);
     setUserMgmtMsg(null);
     setResetPwValue("");
+    setCreateUserOpen(false);
+    setCreateUserMsg(null);
     setSettingLabelMsg(null);
     setSettingLabelRenaming(null);
     // Fetch user's labels for the label management section
@@ -590,6 +597,27 @@ function DashboardPage({ user }: { user: SessionUser }) {
   async function loadUsers() {
     const res = await fetch("/api/admin/users");
     if (res.ok) setUserList((await res.json()) as ManagedUser[]);
+  }
+
+  async function createUser() {
+    setCreateUserMsg(null);
+    const res = await fetch("/api/admin/users", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ username: createUserName.trim(), password: createUserPw, role: createUserRole }),
+    });
+    if (res.status === 201) {
+      const newUser = (await res.json()) as ManagedUser;
+      setUserList((prev) => [...prev, newUser]);
+      setCreateUserMsg({ ok: true, text: `User "${newUser.username}" created.` });
+      setCreateUserName("");
+      setCreateUserPw("");
+      setCreateUserRole("editor");
+      setCreateUserOpen(false);
+    } else {
+      const d = (await res.json()) as { detail?: string };
+      setCreateUserMsg({ ok: false, text: d.detail ?? "Failed to create user." });
+    }
   }
 
   async function createSettingLabel() {
@@ -976,6 +1004,18 @@ function DashboardPage({ user }: { user: SessionUser }) {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ trashed: false }),
+    });
+    if (res.ok) {
+      const updated = (await res.json()) as Item;
+      setItems((prev) => prev.map((i) => (i.id === updated.id ? updated : i)));
+    }
+  }
+
+  async function changeItemColor(id: number, color: string) {
+    const res = await fetch(`/api/items/${id}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ color }),
     });
     if (res.ok) {
       const updated = (await res.json()) as Item;
@@ -1610,6 +1650,34 @@ function DashboardPage({ user }: { user: SessionUser }) {
                       </div>
                     ))}
                   </div>
+                  {/* Create user */}
+                  {createUserMsg && (
+                    <p className={`${styles.settingsMsg} ${createUserMsg.ok ? styles.settingsMsgOk : styles.settingsMsgErr}`}>{createUserMsg.text}</p>
+                  )}
+                  {createUserOpen ? (
+                    <div className={styles.settingsField} style={{ marginTop: "0.75rem" }}>
+                      <label className={styles.settingsLabel}>New user</label>
+                      <input className={styles.settingsInput} placeholder="Username" value={createUserName} onChange={(e) => setCreateUserName(e.target.value)} autoFocus />
+                      <input className={styles.settingsInput} type="password" placeholder="Password" value={createUserPw} onChange={(e) => setCreateUserPw(e.target.value)} style={{ marginTop: "0.4rem" }} />
+                      <div className={styles.themeToggle} style={{ marginTop: "0.5rem" }}>
+                        {(["editor", "viewer", "admin"] as const).map((r) => (
+                          <button key={r} style={{ textTransform: "capitalize" }}
+                            className={`${styles.themeBtn} ${createUserRole === r ? styles.themeBtnActive : ""}`}
+                            onClick={() => setCreateUserRole(r)}>{r}</button>
+                        ))}
+                      </div>
+                      <div className={styles.settingsBtnRow} style={{ marginTop: "0.5rem" }}>
+                        <button className={styles.btnGhost} onClick={() => { setCreateUserOpen(false); setCreateUserMsg(null); }}>Cancel</button>
+                        <button className={styles.btnAccent} disabled={!createUserName.trim() || !createUserPw} onClick={() => void createUser()}>Create</button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className={styles.settingsBtnRow} style={{ marginTop: "0.75rem" }}>
+                      <button className={styles.btnAccent} onClick={() => { setCreateUserOpen(true); setCreateUserMsg(null); }}>
+                        + Create User
+                      </button>
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -1920,7 +1988,7 @@ function DashboardPage({ user }: { user: SessionUser }) {
           <div className={styles.cardMenuSheet} onClick={(e) => e.stopPropagation()}>
             <div className={styles.cardMenuHandle} />
             <div className={styles.cardMenuTitle}>
-              {cardMenuOpen.title || (cardMenuOpen.item_type === "list" ? "List" : "Note")}
+              {cardMenuOpen.title || (cardMenuOpen.item_type === "list" ? "List" : cardMenuOpen.item_type === "richtext" ? "Rich text" : cardMenuOpen.item_type === "code" ? "Code" : cardMenuOpen.item_type === "drawing" ? "Drawing" : "Note")}
             </div>
             <div className={styles.cardMenuMeta}>
               Edited {new Date(cardMenuOpen.updated_at).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}
@@ -1960,6 +2028,21 @@ function DashboardPage({ user }: { user: SessionUser }) {
                   <IconTrash /> Move To Trash
                 </button>
               </>
+            )}
+            {/* Background colour */}
+            {canEdit && (
+              <div className={styles.cardColorRow}>
+                <span className={styles.cardColorLabel}>Background</span>
+                {(["default","red","orange","yellow","green","teal","blue","purple","pink","brown","grey"] as const).map((c) => (
+                  <button
+                    key={c}
+                    title={c === "default" ? "Default" : c.charAt(0).toUpperCase() + c.slice(1)}
+                    className={`${styles.cardColorSwatch} ${cardMenuOpen.color === c ? styles.cardColorSwatchActive : ""}`}
+                    style={{ background: CARD_COLORS[c] }}
+                    onClick={() => { const item = cardMenuOpen; setCardMenuOpen(null); void changeItemColor(item.id, c); }}
+                  />
+                ))}
+              </div>
             )}
           </div>
         </div>
