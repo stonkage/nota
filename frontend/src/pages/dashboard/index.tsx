@@ -74,7 +74,7 @@ interface Item {
   id: number;
   title: string;
   content: string | null;
-  item_type: "note" | "list" | "image" | "drawing" | "code";
+  item_type: "note" | "list" | "image" | "drawing" | "code" | "richtext";
   color: string;
   pinned: boolean;
   archived: boolean;
@@ -105,6 +105,18 @@ const CARD_COLORS: Record<string, string> = {
 };
 
 const LABEL_PALETTE = ["#fbbc04","#f28b82","#81c995","#8ab4f8","#d7aefb","#a8f0e6","#fdcfe8","#fc9c4a"];
+
+const LANG_COLORS: Record<string, string> = {
+  javascript: "#f7df1e",
+  typescript: "#3178c6",
+  python:     "#3572a5",
+  bash:       "#4eaa25",
+  sql:        "#e38c00",
+  json:       "#9aa0a6",
+  html:       "#e34c26",
+  css:        "#563d7c",
+  other:      "#9aa0a6",
+};
 
 // ── Types ─────────────────────────────────────────────────────────────────
 
@@ -194,6 +206,8 @@ function DashboardPage({ user }: { user: SessionUser }) {
   const [labelsModalInput, setLabelsModalInput] = useState("");
   const [labelsModalList, setLabelsModalList] = useState<string[]>([]);
   const [labelColorTarget, setLabelColorTarget] = useState<string | null>(null);
+  const [pendingNewLabel, setPendingNewLabel] = useState<string | null>(null);
+  const [pendingNewLabelColor, setPendingNewLabelColor] = useState(LABEL_PALETTE[0]);
   const [shareModalItem, setShareModalItem] = useState<Item | null>(null);
   const [allUsers, setAllUsers] = useState<{ id: number; username: string; display_name: string | null }[]>([]);
 
@@ -227,16 +241,25 @@ function DashboardPage({ user }: { user: SessionUser }) {
   const [theme, setTheme] = useState<"dark" | "light">("dark");
   const [confettiEnabled, setConfettiEnabled] = useState(true);
   const [hideCompleted, setHideCompleted] = useState(false);
-  const [visibleTypes, setVisibleTypes] = useState<Set<string>>(new Set(["note", "list", "image", "drawing", "code"]));
+  const [visibleTypes, setVisibleTypes] = useState<Set<string>>(new Set(["note", "list", "image", "drawing", "code", "richtext"]));
   const [textSize, setTextSize] = useState<TextSize>("medium");
   const [accentColor, setAccentColor] = useState(ACCENT_COLORS[0].color);
   const [backupIncludeTrashed, setBackupIncludeTrashed] = useState(false);
   const [backupIncludeArchived, setBackupIncludeArchived] = useState(true);
   const [backupMsg, setBackupMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
+  // Label management (settings)
+  const [settingLabels, setSettingLabels] = useState<{ name: string; color: string }[]>([]);
+  const [settingLabelNewName, setSettingLabelNewName] = useState("");
+  const [settingLabelNewColor, setSettingLabelNewColor] = useState(LABEL_PALETTE[0]);
+  const [settingLabelMsg, setSettingLabelMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [settingLabelRenaming, setSettingLabelRenaming] = useState<string | null>(null);
+  const [settingLabelRenameValue, setSettingLabelRenameValue] = useState("");
+  const [settingLabelRenameColor, setSettingLabelRenameColor] = useState(LABEL_PALETTE[0]);
+
   // Compose modal
   const [composing, setComposing] = useState(false);
-  const [composeType, setComposeType] = useState<"note" | "list" | "image" | "drawing" | "code">("note");
+  const [composeType, setComposeType] = useState<"note" | "list" | "image" | "drawing" | "code" | "richtext">("note");
   const [newTitle, setNewTitle] = useState("");
   const [newNote, setNewNote] = useState("");
   const [checklistDraft, setChecklistDraft] = useState<{ text: string; checked: boolean }[]>([
@@ -276,6 +299,10 @@ function DashboardPage({ user }: { user: SessionUser }) {
 
   // Code snippet
   const [codeLanguage, setCodeLanguage] = useState("javascript");
+
+  // Rich text editors (uncontrolled — read innerHTML at save time)
+  const richtextComposeRef = useRef<HTMLDivElement>(null);
+  const richtextEditRef = useRef<HTMLDivElement>(null);
 
   const canEdit = user.role === "editor" || user.role === "admin";
 
@@ -366,7 +393,7 @@ function DashboardPage({ user }: { user: SessionUser }) {
       .catch(() => {});
   }, []);
 
-  // Init drawing canvas when compose switches to drawing
+  // Init drawing canvas when compose switches to drawing; clear richtext when switching to richtext
   useEffect(() => {
     if (composeType === "drawing") {
       const canvas = drawingCanvasRef.current;
@@ -375,6 +402,9 @@ function DashboardPage({ user }: { user: SessionUser }) {
       if (!ctx) return;
       ctx.fillStyle = "#ffffff";
       ctx.fillRect(0, 0, canvas.width, canvas.height);
+    }
+    if (composeType === "richtext" && richtextComposeRef.current) {
+      richtextComposeRef.current.innerHTML = "";
     }
   }, [composeType]);
 
@@ -395,6 +425,11 @@ function DashboardPage({ user }: { user: SessionUser }) {
     }
     if (editingItem?.item_type === "code") {
       setCodeLanguage(editingItem.code_language ?? "javascript");
+    }
+    if (editingItem?.item_type === "richtext") {
+      setTimeout(() => {
+        if (richtextEditRef.current) richtextEditRef.current.innerHTML = editingItem.content ?? "";
+      }, 0);
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editingItem?.id]);
@@ -468,6 +503,13 @@ function DashboardPage({ user }: { user: SessionUser }) {
     setSettingAdminMsg(null);
     setUserMgmtMsg(null);
     setResetPwValue("");
+    setSettingLabelMsg(null);
+    setSettingLabelRenaming(null);
+    // Fetch user's labels for the label management section
+    fetch("/api/me/labels")
+      .then((r) => r.ok ? r.json() : [])
+      .then((data: { name: string; color: string }[]) => setSettingLabels(data))
+      .catch(() => {});
     try {
       if (user.role === "admin") {
         const [sr] = await Promise.all([
@@ -548,6 +590,64 @@ function DashboardPage({ user }: { user: SessionUser }) {
   async function loadUsers() {
     const res = await fetch("/api/admin/users");
     if (res.ok) setUserList((await res.json()) as ManagedUser[]);
+  }
+
+  async function createSettingLabel() {
+    const name = settingLabelNewName.trim().toLowerCase();
+    if (!name) return;
+    setSettingLabelMsg(null);
+    const res = await fetch("/api/me/labels", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name, color: settingLabelNewColor }),
+    });
+    if (res.ok) {
+      setSettingLabels((prev) => {
+        const filtered = prev.filter((l) => l.name !== name);
+        return [...filtered, { name, color: settingLabelNewColor }].sort((a, b) => a.name.localeCompare(b.name));
+      });
+      setLabelColors((prev) => ({ ...prev, [name]: settingLabelNewColor }));
+      setSettingLabelNewName("");
+      setSettingLabelNewColor(LABEL_PALETTE[0]);
+      setSettingLabelMsg({ ok: true, text: `Label "${name}" created.` });
+    } else {
+      setSettingLabelMsg({ ok: false, text: "Failed to create label." });
+    }
+  }
+
+  async function deleteSettingLabel(name: string) {
+    setSettingLabelMsg(null);
+    const res = await fetch(`/api/me/labels/${encodeURIComponent(name)}`, { method: "DELETE" });
+    if (res.status === 204) {
+      setSettingLabels((prev) => prev.filter((l) => l.name !== name));
+      setLabelColors((prev) => { const next = { ...prev }; delete next[name]; return next; });
+      setSettingLabelMsg({ ok: true, text: `Label "${name}" deleted.` });
+      void fetchItems();
+    } else {
+      setSettingLabelMsg({ ok: false, text: "Failed to delete label." });
+    }
+  }
+
+  async function saveSettingLabelRename(oldName: string) {
+    const newName = settingLabelRenameValue.trim().toLowerCase();
+    if (!newName || newName === oldName) { setSettingLabelRenaming(null); return; }
+    setSettingLabelMsg(null);
+    const [delRes, putRes] = await Promise.all([
+      fetch(`/api/me/labels/${encodeURIComponent(oldName)}`, { method: "DELETE" }),
+      fetch("/api/me/labels", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: newName, color: settingLabelRenameColor }) }),
+    ]);
+    if ((delRes.status === 204 || delRes.status === 404) && putRes.ok) {
+      setSettingLabels((prev) =>
+        prev.map((l) => l.name === oldName ? { name: newName, color: settingLabelRenameColor } : l)
+           .sort((a, b) => a.name.localeCompare(b.name))
+      );
+      setLabelColors((prev) => { const next = { ...prev }; delete next[oldName]; next[newName] = settingLabelRenameColor; return next; });
+      setSettingLabelRenaming(null);
+      setSettingLabelMsg({ ok: true, text: `Renamed to "${newName}".` });
+      void fetchItems();
+    } else {
+      setSettingLabelMsg({ ok: false, text: "Failed to rename label." });
+    }
   }
 
   async function changeUserRole(id: number, role: string) {
@@ -673,6 +773,7 @@ function DashboardPage({ user }: { user: SessionUser }) {
       setComposeLabels([]);
       setComposeLabelInput("");
       setCodeLanguage("javascript");
+      if (richtextComposeRef.current) richtextComposeRef.current.innerHTML = "";
     });
   }
 
@@ -700,6 +801,11 @@ function DashboardPage({ user }: { user: SessionUser }) {
     } else if (composeType === "code") {
       if (!newNote.trim() && !newTitle.trim()) return;
       body = { title: newTitle, content: newNote, item_type: "code", labels: composeLabels, code_language: codeLanguage };
+    } else if (composeType === "richtext") {
+      const html = richtextComposeRef.current?.innerHTML ?? "";
+      const text = html.replace(/<[^>]*>/g, "").trim();
+      if (!text && !newTitle.trim()) return;
+      body = { title: newTitle, content: html, item_type: "richtext", labels: composeLabels };
     } else {
       body = { title: newTitle, content: newNote, item_type: composeType, labels: composeLabels };
     }
@@ -745,6 +851,8 @@ function DashboardPage({ user }: { user: SessionUser }) {
     setLabelsModalItem(item);
     setLabelsModalList(item.labels ?? []);
     setLabelsModalInput("");
+    setPendingNewLabel(null);
+    setPendingNewLabelColor(LABEL_PALETTE[0]);
   }
 
   async function saveLabels() {
@@ -802,6 +910,8 @@ function DashboardPage({ user }: { user: SessionUser }) {
       body = { title: currentTitle, content: getDrawingDataUrl() };
     } else if (snapshot.item_type === "code") {
       body = { title: currentTitle, content: currentNote, code_language: codeLanguage };
+    } else if (snapshot.item_type === "richtext") {
+      body = { title: currentTitle, content: richtextEditRef.current?.innerHTML ?? "" };
     } else {
       body = { title: currentTitle, content: currentNote };
     }
@@ -1294,6 +1404,11 @@ function DashboardPage({ user }: { user: SessionUser }) {
                       <IconDrawing /><span className={styles.fabLabel}>Drawing</span>
                     </button>
                   )}
+                  {visibleTypes.has("richtext") && (
+                    <button className={styles.fabSub} onClick={() => { setComposeType("richtext"); setComposing(true); fabClose.close(() => setFabOpen(false)); }}>
+                      <IconRichText /><span className={styles.fabLabel}>Rich Text</span>
+                    </button>
+                  )}
                   {visibleTypes.has("image") && (
                     <button className={styles.fabSub} onClick={() => { setComposeType("image"); setComposing(true); fabClose.close(() => setFabOpen(false)); }}>
                       <IconImage /><span className={styles.fabLabel}>Image</span>
@@ -1314,7 +1429,7 @@ function DashboardPage({ user }: { user: SessionUser }) {
               <button className={`${styles.fab} ${fabOpen ? styles.fabRotated : ""}`} title="New item" onClick={() => {
                 if (fabOpen) { fabClose.close(() => setFabOpen(false)); return; }
                 if (visibleTypes.size === 1) {
-                  const only = [...visibleTypes][0] as "note" | "list" | "image" | "drawing" | "code";
+                  const only = [...visibleTypes][0] as "note" | "list" | "image" | "drawing" | "code" | "richtext";
                   setComposeType(only); setComposing(true);
                 } else { setFabOpen(true); }
               }}>
@@ -1427,11 +1542,11 @@ function DashboardPage({ user }: { user: SessionUser }) {
                 <div className={styles.settingsField}>
                   <label className={styles.settingsLabel}>Note types</label>
                   <span className={styles.settingsHint}>Show and create only selected types</span>
-                  {(["note", "list", "image", "drawing", "code"] as const).map((type) => (
+                  {(["note", "richtext", "list", "image", "drawing", "code"] as const).map((type) => (
                     <label key={type} className={styles.settingsCheckRow} style={{ marginTop: "0.375rem" }}>
                       <input type="checkbox" checked={visibleTypes.has(type)}
                         onChange={() => toggleVisibleType(type)} />
-                      <span>{{ note: "Text Notes", list: "Lists", image: "Images", drawing: "Drawings", code: "Code Snippets" }[type]}</span>
+                      <span>{{ note: "Text Notes", richtext: "Rich Text", list: "Lists", image: "Images", drawing: "Drawings", code: "Code Snippets" }[type]}</span>
                     </label>
                   ))}
                 </div>
@@ -1660,6 +1775,72 @@ function DashboardPage({ user }: { user: SessionUser }) {
                 </div>
               )}
 
+              {/* Labels */}
+              <div className={styles.settingsSection}>
+                <div className={styles.settingsSectionTitle}>Labels</div>
+                <div className={styles.labelMgmtList}>
+                  {settingLabels.map((lbl) => (
+                    <div key={lbl.name} className={styles.labelMgmtRow}>
+                      <span className={styles.labelMgmtDot} style={{ background: lbl.color }} />
+                      {settingLabelRenaming === lbl.name ? (
+                        <>
+                          <input
+                            className={styles.labelMgmtRenameInput}
+                            value={settingLabelRenameValue}
+                            onChange={(e) => setSettingLabelRenameValue(e.target.value)}
+                            onKeyDown={(e) => { if (e.key === "Enter") void saveSettingLabelRename(lbl.name); if (e.key === "Escape") setSettingLabelRenaming(null); }}
+                            autoFocus
+                          />
+                          <div className={styles.labelMgmtRenamePalette}>
+                            {LABEL_PALETTE.map((c) => (
+                              <button key={c}
+                                className={`${styles.labelColorDot} ${settingLabelRenameColor === c ? styles.labelColorDotActive : ""}`}
+                                style={{ background: c, width: "18px", height: "18px" }}
+                                onClick={() => setSettingLabelRenameColor(c)} />
+                            ))}
+                          </div>
+                          <button className={styles.btnAccent} style={{ fontSize: "0.75rem", padding: "0.2rem 0.6rem" }} onClick={() => void saveSettingLabelRename(lbl.name)}>Save</button>
+                          <button className={styles.btnGhost} style={{ fontSize: "0.75rem", padding: "0.2rem 0.6rem" }} onClick={() => setSettingLabelRenaming(null)}>Cancel</button>
+                        </>
+                      ) : (
+                        <>
+                          <span className={styles.labelMgmtName}>{lbl.name}</span>
+                          <button className={styles.iconBtn} title="Rename" onClick={() => { setSettingLabelRenaming(lbl.name); setSettingLabelRenameValue(lbl.name); setSettingLabelRenameColor(lbl.color); }}>
+                            <IconEdit />
+                          </button>
+                          <button className={styles.iconBtn} title="Delete" onClick={() => void deleteSettingLabel(lbl.name)}>
+                            <IconTrash />
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  ))}
+                  {settingLabels.length === 0 && <p className={styles.settingsHint}>No labels yet.</p>}
+                </div>
+                {/* Create new label */}
+                <div className={styles.labelMgmtAddRow}>
+                  <input
+                    className={styles.labelMgmtAddInput}
+                    placeholder="New label name…"
+                    value={settingLabelNewName}
+                    onChange={(e) => setSettingLabelNewName(e.target.value)}
+                    onKeyDown={(e) => { if (e.key === "Enter") void createSettingLabel(); }}
+                  />
+                  <div className={styles.labelMgmtRenamePalette}>
+                    {LABEL_PALETTE.map((c) => (
+                      <button key={c}
+                        className={`${styles.labelColorDot} ${settingLabelNewColor === c ? styles.labelColorDotActive : ""}`}
+                        style={{ background: c, width: "18px", height: "18px" }}
+                        onClick={() => setSettingLabelNewColor(c)} />
+                    ))}
+                  </div>
+                  <button className={styles.btnAccent} style={{ fontSize: "0.8rem", padding: "0.3rem 0.75rem" }} disabled={!settingLabelNewName.trim()} onClick={() => void createSettingLabel()}>Add</button>
+                </div>
+                {settingLabelMsg && (
+                  <p className={`${styles.settingsMsg} ${settingLabelMsg.ok ? styles.settingsMsgOk : styles.settingsMsgErr}`}>{settingLabelMsg.text}</p>
+                )}
+              </div>
+
               {/* Account */}
               <div className={styles.settingsSection}>
                 <div className={styles.settingsSectionTitle}>Account</div>
@@ -1786,7 +1967,7 @@ function DashboardPage({ user }: { user: SessionUser }) {
 
       {/* ── Labels modal ── */}
       {labelsModalItem && (
-        <div className={styles.modalOverlay} style={{ zIndex: 110 }} onClick={() => setLabelsModalItem(null)}>
+        <div className={styles.modalOverlay} style={{ zIndex: 110 }} onClick={() => { setLabelsModalItem(null); setPendingNewLabel(null); }}>
           <div className={`${styles.settingsModal} ${styles.smallModal}`} onClick={(e) => e.stopPropagation()}>
             <div className={styles.settingsHeader}>
               <h2 className={styles.settingsHeaderWithIcon}><IconLabel /> Labels</h2>
@@ -1828,7 +2009,33 @@ function DashboardPage({ user }: { user: SessionUser }) {
                 </div>
               )}
 
+              {/* Pending new label — colour picker before adding */}
+              {pendingNewLabel && (
+                <div className={styles.pendingLabelPicker}>
+                  <span className={styles.pendingLabelPickerHint}>Choose colour for <strong>{pendingNewLabel}</strong></span>
+                  <div className={styles.labelColorPicker}>
+                    {LABEL_PALETTE.map((c) => (
+                      <button key={c}
+                        className={`${styles.labelColorDot} ${pendingNewLabelColor === c ? styles.labelColorDotActive : ""}`}
+                        style={{ background: c }}
+                        onClick={() => setPendingNewLabelColor(c)} />
+                    ))}
+                  </div>
+                  <div className={styles.pendingLabelPickerActions}>
+                    <button className={styles.btnGhost} onClick={() => setPendingNewLabel(null)}>Cancel</button>
+                    <button className={styles.btnAccent} onClick={() => {
+                      setLabelsModalList((p) => [...p, pendingNewLabel]);
+                      setLabelColors((prev) => ({ ...prev, [pendingNewLabel]: pendingNewLabelColor }));
+                      void fetch("/api/me/labels", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: pendingNewLabel, color: pendingNewLabelColor }) });
+                      setPendingNewLabel(null);
+                      setPendingNewLabelColor(LABEL_PALETTE[0]);
+                    }}>Add</button>
+                  </div>
+                </div>
+              )}
+
               {/* Add label input */}
+              {!pendingNewLabel && (
               <div className={styles.labelInputRow}>
                 <input
                   className={styles.labelInput}
@@ -1839,8 +2046,15 @@ function DashboardPage({ user }: { user: SessionUser }) {
                     if (e.key === "Enter") {
                       e.preventDefault();
                       const v = labelsModalInput.trim().toLowerCase();
-                      if (v && !labelsModalList.includes(v)) setLabelsModalList((p) => [...p, v]);
-                      setLabelsModalInput("");
+                      if (!v || labelsModalList.includes(v)) { setLabelsModalInput(""); return; }
+                      if (labelColors[v] !== undefined) {
+                        setLabelsModalList((p) => [...p, v]);
+                        setLabelsModalInput("");
+                      } else {
+                        setPendingNewLabel(v);
+                        setPendingNewLabelColor(LABEL_PALETTE[0]);
+                        setLabelsModalInput("");
+                      }
                     }
                   }}
                   autoFocus
@@ -1848,11 +2062,19 @@ function DashboardPage({ user }: { user: SessionUser }) {
                 {labelsModalInput.trim() && (
                   <button className={styles.labelAddBtn} onClick={() => {
                     const v = labelsModalInput.trim().toLowerCase();
-                    if (v && !labelsModalList.includes(v)) setLabelsModalList((p) => [...p, v]);
-                    setLabelsModalInput("");
+                    if (!v || labelsModalList.includes(v)) { setLabelsModalInput(""); return; }
+                    if (labelColors[v] !== undefined) {
+                      setLabelsModalList((p) => [...p, v]);
+                      setLabelsModalInput("");
+                    } else {
+                      setPendingNewLabel(v);
+                      setPendingNewLabelColor(LABEL_PALETTE[0]);
+                      setLabelsModalInput("");
+                    }
                   }}>+</button>
                 )}
               </div>
+              )}
 
               {/* Existing label suggestions */}
               {(() => {
@@ -1874,7 +2096,7 @@ function DashboardPage({ user }: { user: SessionUser }) {
               })()}
 
               <div className={styles.settingsBtnRow}>
-                <button className={styles.btnGhost} onClick={() => { setLabelsModalItem(null); setLabelColorTarget(null); }}>Cancel</button>
+                <button className={styles.btnGhost} onClick={() => { setLabelsModalItem(null); setLabelColorTarget(null); setPendingNewLabel(null); }}>Cancel</button>
                 <button className={styles.btnAccent} onClick={() => void saveLabels()}>Save</button>
               </div>
             </div>
@@ -1996,6 +2218,18 @@ function DashboardPage({ user }: { user: SessionUser }) {
                   <textarea className={styles.codeInput} placeholder="// Enter code here…" value={newNote}
                     onChange={(e) => setNewNote(e.target.value)} rows={8} spellCheck={false} autoCapitalize="none" />
                 </div>
+              ) : composeType === "richtext" ? (
+                <div className={styles.richtextArea}>
+                  <div className={styles.richtextToolbar}>
+                    <button type="button" className={styles.richtextToolBtn} title="Bold" onMouseDown={(e) => { e.preventDefault(); document.execCommand("bold", false); }}><strong>B</strong></button>
+                    <button type="button" className={styles.richtextToolBtn} title="Italic" onMouseDown={(e) => { e.preventDefault(); document.execCommand("italic", false); }}><em>I</em></button>
+                    <button type="button" className={styles.richtextToolBtn} title="Underline" onMouseDown={(e) => { e.preventDefault(); document.execCommand("underline", false); }}><u>U</u></button>
+                    <span className={styles.richtextToolSep} />
+                    <button type="button" className={styles.richtextToolBtn} title="Bullet list" onMouseDown={(e) => { e.preventDefault(); document.execCommand("insertUnorderedList", false); }}>• —</button>
+                    <button type="button" className={styles.richtextToolBtn} title="Numbered list" onMouseDown={(e) => { e.preventDefault(); document.execCommand("insertOrderedList", false); }}>1.</button>
+                  </div>
+                  <div ref={richtextComposeRef} className={styles.richtextEditor} contentEditable suppressContentEditableWarning data-placeholder="Start typing…" />
+                </div>
               ) : (
                 <div className={styles.imageUploadArea}>
                   {newNote ? (
@@ -2035,7 +2269,7 @@ function DashboardPage({ user }: { user: SessionUser }) {
                 <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z"/></svg>
               </button>
               <span className={styles.editHeaderTitle}>
-                {editingItem.item_type === "list" ? "Edit list" : editingItem.item_type === "drawing" ? "Edit drawing" : editingItem.item_type === "code" ? "Edit code" : "Edit note"}
+                {editingItem.item_type === "list" ? "Edit list" : editingItem.item_type === "drawing" ? "Edit drawing" : editingItem.item_type === "code" ? "Edit code" : editingItem.item_type === "richtext" ? "Edit rich text" : "Edit note"}
               </span>
               <button className={styles.hamburger} onClick={() => setCardMenuOpen(editingItem)} title="Actions">
                 <IconMoreVert />
@@ -2094,6 +2328,18 @@ function DashboardPage({ user }: { user: SessionUser }) {
                     onChange={(e) => { editNoteRef.current = e.target.value; setEditNote(e.target.value); }}
                     onFocus={onInputFocus}
                     rows={10} spellCheck={false} autoCapitalize="none" />
+                </div>
+              ) : editingItem.item_type === "richtext" ? (
+                <div className={styles.richtextArea}>
+                  <div className={styles.richtextToolbar}>
+                    <button type="button" className={styles.richtextToolBtn} title="Bold" onMouseDown={(e) => { e.preventDefault(); document.execCommand("bold", false); }}><strong>B</strong></button>
+                    <button type="button" className={styles.richtextToolBtn} title="Italic" onMouseDown={(e) => { e.preventDefault(); document.execCommand("italic", false); }}><em>I</em></button>
+                    <button type="button" className={styles.richtextToolBtn} title="Underline" onMouseDown={(e) => { e.preventDefault(); document.execCommand("underline", false); }}><u>U</u></button>
+                    <span className={styles.richtextToolSep} />
+                    <button type="button" className={styles.richtextToolBtn} title="Bullet list" onMouseDown={(e) => { e.preventDefault(); document.execCommand("insertUnorderedList", false); }}>• —</button>
+                    <button type="button" className={styles.richtextToolBtn} title="Numbered list" onMouseDown={(e) => { e.preventDefault(); document.execCommand("insertOrderedList", false); }}>1.</button>
+                  </div>
+                  <div ref={richtextEditRef} className={styles.richtextEditor} contentEditable suppressContentEditableWarning data-placeholder="Start typing…" />
                 </div>
               ) : (
                 <div className={styles.checklistCompose}>
@@ -2300,6 +2546,14 @@ function IconCode() {
   );
 }
 
+function IconRichText() {
+  return (
+    <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" style={{ flexShrink: 0 }}>
+      <path d="M5 17v2h14v-2H5zm4.5-4.2h5l.9 2.2h2.1L12.75 4h-1.5L6.5 15h2.1l.9-2.2zM12 5.98 13.87 11h-3.74L12 5.98z"/>
+    </svg>
+  );
+}
+
 function IconPen() {
   return (
     <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor">
@@ -2438,9 +2692,17 @@ function NoteCard({
       {item.item_type === "drawing" && item.content && (
         <img src={item.content} alt={item.title || "drawing"} className={styles.cardImage} />
       )}
+      {item.item_type === "richtext" && item.content && (
+        <div className={styles.cardRichContent} dangerouslySetInnerHTML={{ __html: item.content.slice(0, 600) }} />
+      )}
       {item.item_type === "code" && item.content && (
         <div className={styles.cardCodeBlock}>
-          {item.code_language && <span className={styles.cardCodeLang}>{item.code_language}</span>}
+          {item.code_language && (
+            <div className={styles.cardCodeLangRow}>
+              <span className={styles.langDot} style={{ background: LANG_COLORS[item.code_language] ?? LANG_COLORS.other }} />
+              <span className={styles.cardCodeLang}>{item.code_language}</span>
+            </div>
+          )}
           <pre className={styles.cardCodePre}>
             {tokenise(item.content.slice(0, 300), item.code_language ?? "javascript").map((t, i) =>
               t.cls ? <span key={i} className={styles[t.cls as keyof typeof styles]}>{t.text}</span> : t.text

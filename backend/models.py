@@ -40,6 +40,7 @@ class ItemType(PyEnum):
     image = "image"
     drawing = "drawing"
     code = "code"
+    richtext = "richtext"
 
 
 class User(Base):
