@@ -9,6 +9,7 @@ services:
       - NEXT_PUBLIC_APP_DOMAIN=${APP_DOMAIN}
       - SESSION_SECRET=${SESSION_SECRET}
       - BACKEND_URL=http://fastapi-app:8000
+      - APP_ORIGIN=https://${APP_DOMAIN}
     networks:
       - traefik
     labels:
