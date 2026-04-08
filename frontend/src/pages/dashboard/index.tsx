@@ -247,6 +247,14 @@ function DashboardPage({ user }: { user: SessionUser }) {
   const [settingCaseInsensitive, setSettingCaseInsensitive] = useState(true);
   const [settingSessionDays, setSettingSessionDays] = useState(30);
   const [settingAdminMsg, setSettingAdminMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  // OIDC settings
+  const [settingOidcEnabled, setSettingOidcEnabled] = useState(false);
+  const [settingOidcProviderUrl, setSettingOidcProviderUrl] = useState("");
+  const [settingOidcClientId, setSettingOidcClientId] = useState("");
+  const [settingOidcClientSecret, setSettingOidcClientSecret] = useState("");
+  const [settingOidcScopes, setSettingOidcScopes] = useState("openid email profile");
+  const [settingOidcDisplayName, setSettingOidcDisplayName] = useState("SSO");
+  const [settingOidcMsg, setSettingOidcMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [theme, setTheme] = useState<"dark" | "light">("dark");
   const [confettiEnabled, setConfettiEnabled] = useState(true);
   const [hideCompleted, setHideCompleted] = useState(false);
@@ -537,12 +545,24 @@ function DashboardPage({ user }: { user: SessionUser }) {
             trash_retention_days: number;
             case_insensitive_usernames: boolean;
             session_lifetime_days: number;
+            oidc_enabled: boolean;
+            oidc_provider_url: string;
+            oidc_client_id: string;
+            oidc_client_secret: string;
+            oidc_scopes: string;
+            oidc_display_name: string;
           };
           setSettingMinPwLen(sd.min_password_length);
           setSettingAutoArchive(sd.auto_archive_completed_lists);
           setSettingTrashDays(sd.trash_retention_days);
           setSettingCaseInsensitive(sd.case_insensitive_usernames);
           setSettingSessionDays(sd.session_lifetime_days);
+          setSettingOidcEnabled(sd.oidc_enabled);
+          setSettingOidcProviderUrl(sd.oidc_provider_url);
+          setSettingOidcClientId(sd.oidc_client_id);
+          setSettingOidcClientSecret(sd.oidc_client_secret);
+          setSettingOidcScopes(sd.oidc_scopes || "openid email profile");
+          setSettingOidcDisplayName(sd.oidc_display_name || "SSO");
         }
       }
     } catch { /* ignore */ }
@@ -598,6 +618,27 @@ function DashboardPage({ user }: { user: SessionUser }) {
       setSettingAdminMsg({ ok: true, text: "Settings saved." });
     } else {
       setSettingAdminMsg({ ok: false, text: "Failed to save." });
+    }
+  }
+
+  async function saveOidcSettings() {
+    setSettingOidcMsg(null);
+    const res = await fetch("/api/admin/settings", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        oidc_enabled: settingOidcEnabled,
+        oidc_provider_url: settingOidcProviderUrl.trim(),
+        oidc_client_id: settingOidcClientId.trim(),
+        oidc_client_secret: settingOidcClientSecret,
+        oidc_scopes: settingOidcScopes.trim() || "openid email profile",
+        oidc_display_name: settingOidcDisplayName.trim() || "SSO",
+      }),
+    });
+    if (res.ok) {
+      setSettingOidcMsg({ ok: true, text: "OIDC settings saved." });
+    } else {
+      setSettingOidcMsg({ ok: false, text: "Failed to save." });
     }
   }
 
@@ -1855,6 +1896,52 @@ function DashboardPage({ user }: { user: SessionUser }) {
                     <input className={styles.settingsInput} type="number" min={1} max={365} value={settingSessionDays}
                       onChange={(e) => setSettingSessionDays(Math.max(1, Math.min(365, parseInt(e.target.value) || 30)))} />
                     <span className={styles.settingsHint}>How long users stay logged in (applies on next login)</span>
+                  </div>
+                </div>
+              )}
+
+              {/* OIDC / SSO — admin only */}
+              {user.role === "admin" && (
+                <div className={styles.settingsSection}>
+                  <div className={styles.settingsSectionTitle}>Single Sign-On (OIDC)</div>
+                  <div className={styles.settingsField}>
+                    <label className={styles.settingsCheckRow}>
+                      <input type="checkbox" checked={settingOidcEnabled} onChange={(e) => setSettingOidcEnabled(e.target.checked)} />
+                      <span>Enable SSO login button</span>
+                    </label>
+                  </div>
+                  <div className={styles.settingsField}>
+                    <label className={styles.settingsLabel}>Button label</label>
+                    <input className={styles.settingsInput} placeholder="SSO" value={settingOidcDisplayName}
+                      onChange={(e) => setSettingOidcDisplayName(e.target.value)} />
+                    <span className={styles.settingsHint}>Shown on the login page as "Sign in with …"</span>
+                  </div>
+                  <div className={styles.settingsField}>
+                    <label className={styles.settingsLabel}>Provider URL</label>
+                    <input className={styles.settingsInput} placeholder="https://auth.example.com/realms/myrealm"
+                      value={settingOidcProviderUrl} onChange={(e) => setSettingOidcProviderUrl(e.target.value)} />
+                    <span className={styles.settingsHint}>Base URL for OIDC discovery (/.well-known/openid-configuration)</span>
+                  </div>
+                  <div className={styles.settingsField}>
+                    <label className={styles.settingsLabel}>Client ID</label>
+                    <input className={styles.settingsInput} placeholder="nota" value={settingOidcClientId}
+                      onChange={(e) => setSettingOidcClientId(e.target.value)} />
+                  </div>
+                  <div className={styles.settingsField}>
+                    <label className={styles.settingsLabel}>Client secret</label>
+                    <input className={styles.settingsInput} type="password" placeholder="••••••••"
+                      value={settingOidcClientSecret} onChange={(e) => setSettingOidcClientSecret(e.target.value)} />
+                  </div>
+                  <div className={styles.settingsField}>
+                    <label className={styles.settingsLabel}>Scopes</label>
+                    <input className={styles.settingsInput} placeholder="openid email profile"
+                      value={settingOidcScopes} onChange={(e) => setSettingOidcScopes(e.target.value)} />
+                  </div>
+                  {settingOidcMsg && (
+                    <p className={`${styles.settingsMsg} ${settingOidcMsg.ok ? styles.settingsMsgOk : styles.settingsMsgErr}`}>{settingOidcMsg.text}</p>
+                  )}
+                  <div className={styles.settingsBtnRow}>
+                    <button className={styles.btnAccent} onClick={() => void saveOidcSettings()}>Save SSO Settings</button>
                   </div>
                 </div>
               )}

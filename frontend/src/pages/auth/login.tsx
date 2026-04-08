@@ -5,6 +5,11 @@ import { SESSION_OPTIONS } from "@/lib/auth";
 import type { SessionData } from "@/lib/auth";
 import Head from "next/head";
 
+interface OidcConfig {
+  enabled: boolean;
+  display_name: string;
+}
+
 const ACCENTS = ["#fbbc04","#8ab4f8","#81c995","#f28b82","#d7aefb","#a8f0e6","#fdcfe8","#fc9c4a"];
 const LOGO_TEXT_DARK = "#202124";
 
@@ -13,18 +18,43 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [oidcLoading, setOidcLoading] = useState(false);
+  const [oidc, setOidc] = useState<OidcConfig | null>(null);
   const accent = useMemo(() => ACCENTS[Math.floor(Math.random() * ACCENTS.length)]!, []);
 
-  // Client-side session check: if session cookie is valid (e.g. PWA relaunch
-  // restoring client-side navigation), skip the login page immediately.
   useEffect(() => {
+    // Client-side session check
     fetch("/api/auth/session")
       .then((r) => { if (r.ok) window.location.replace("/dashboard"); })
       .catch(() => { /* not authenticated, stay on login */ });
+    // Fetch OIDC config
+    fetch("/api/auth/oidc-config")
+      .then((r) => r.ok ? r.json() as Promise<OidcConfig> : Promise.reject())
+      .then((cfg) => { if (cfg.enabled) setOidc(cfg); })
+      .catch(() => { /* OIDC not available */ });
   }, []);
 
   function onFocus(e: React.FocusEvent<HTMLInputElement>) {
     setTimeout(() => e.target.scrollIntoView({ behavior: "smooth", block: "center" }), 150);
+  }
+
+  async function handleSso() {
+    setError(null);
+    setOidcLoading(true);
+    try {
+      const res = await fetch("/api/auth/oidc-redirect");
+      if (!res.ok) {
+        const d = (await res.json()) as { error?: string };
+        setError(d.error ?? "SSO unavailable");
+        return;
+      }
+      const { url } = (await res.json()) as { url: string };
+      window.location.href = url;
+    } catch {
+      setError("Network error");
+    } finally {
+      setOidcLoading(false);
+    }
   }
 
   async function handleSubmit(e: FormEvent) {
@@ -92,6 +122,21 @@ export default function LoginPage() {
               {loading ? "Signing In…" : "Sign In"}
             </button>
           </form>
+          {oidc && (
+            <>
+              <div style={styles.divider}>
+                <span style={styles.dividerText}>or</span>
+              </div>
+              <button
+                style={{ ...styles.btn, background: "#3c4043", color: "#e8eaed", border: "1px solid #5f6368" }}
+                type="button"
+                onClick={() => void handleSso()}
+                disabled={oidcLoading}
+              >
+                {oidcLoading ? "Redirecting…" : `Sign in with ${oidc.display_name}`}
+              </button>
+            </>
+          )}
           <p style={styles.footer}>
             No account?{" "}
             <a href="/auth/register" style={{ ...styles.link, color: accent }}>
@@ -195,5 +240,16 @@ const styles: Record<string, CSSProperties> = {
   link: {
     color: "#8ab4f8",
     textDecoration: "none",
+  },
+  divider: {
+    display: "flex",
+    alignItems: "center",
+    gap: "0.75rem",
+  },
+  dividerText: {
+    color: "#5f6368",
+    fontSize: "0.8rem",
+    flexShrink: 0,
+    margin: "0 auto",
   },
 };

@@ -44,6 +44,12 @@ class AppSettingsResponse(BaseModel):
     trash_retention_days: int
     case_insensitive_usernames: bool
     session_lifetime_days: int
+    oidc_enabled: bool
+    oidc_provider_url: str
+    oidc_client_id: str
+    oidc_client_secret: str
+    oidc_scopes: str
+    oidc_display_name: str
 
 
 class UserListItem(BaseModel):
@@ -103,6 +109,12 @@ class AppSettingsUpdate(BaseModel):
     trash_retention_days: int | None = None
     case_insensitive_usernames: bool | None = None
     session_lifetime_days: int | None = None
+    oidc_enabled: bool | None = None
+    oidc_provider_url: str | None = None
+    oidc_client_id: str | None = None
+    oidc_client_secret: str | None = None
+    oidc_scopes: str | None = None
+    oidc_display_name: str | None = None
 
     @field_validator("min_password_length")
     @classmethod
@@ -164,6 +176,18 @@ async def update_settings(
         updates["case_insensitive_usernames"] = "true" if body.case_insensitive_usernames else "false"
     if body.session_lifetime_days is not None:
         updates["session_lifetime_days"] = str(body.session_lifetime_days)
+    if body.oidc_enabled is not None:
+        updates["oidc_enabled"] = "true" if body.oidc_enabled else "false"
+    if body.oidc_provider_url is not None:
+        updates["oidc_provider_url"] = body.oidc_provider_url
+    if body.oidc_client_id is not None:
+        updates["oidc_client_id"] = body.oidc_client_id
+    if body.oidc_client_secret is not None:
+        updates["oidc_client_secret"] = body.oidc_client_secret
+    if body.oidc_scopes is not None:
+        updates["oidc_scopes"] = body.oidc_scopes
+    if body.oidc_display_name is not None:
+        updates["oidc_display_name"] = body.oidc_display_name
 
     for key, value in updates.items():
         result = await db.execute(select(AppSetting).where(AppSetting.key == key))

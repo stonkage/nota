@@ -13,6 +13,12 @@ _DEFAULTS: dict[str, str] = {
     "trash_retention_days": "30",
     "case_insensitive_usernames": "true",
     "session_lifetime_days": "30",
+    "oidc_enabled": "false",
+    "oidc_provider_url": "",
+    "oidc_client_id": "",
+    "oidc_client_secret": "",
+    "oidc_scopes": "openid email profile",
+    "oidc_display_name": "SSO",
 }
 
 
@@ -38,4 +44,24 @@ async def get_all_settings(db: AsyncSession) -> dict:
         "trash_retention_days": _int("trash_retention_days"),
         "case_insensitive_usernames": raw.get("case_insensitive_usernames", "true") == "true",
         "session_lifetime_days": _int("session_lifetime_days"),
+        "oidc_enabled": raw.get("oidc_enabled", "false") == "true",
+        "oidc_provider_url": raw.get("oidc_provider_url", ""),
+        "oidc_client_id": raw.get("oidc_client_id", ""),
+        "oidc_client_secret": raw.get("oidc_client_secret", ""),
+        "oidc_scopes": raw.get("oidc_scopes", "") or "openid email profile",
+        "oidc_display_name": raw.get("oidc_display_name", "") or "SSO",
+    }
+
+
+async def get_oidc_config(db: AsyncSession) -> dict:
+    """Return OIDC provider settings. Used by auth routes."""
+    result = await db.execute(select(AppSetting))
+    raw: dict[str, str] = {s.key: (s.value or "") for s in result.scalars().all()}
+    return {
+        "enabled": raw.get("oidc_enabled", "false") == "true",
+        "provider_url": raw.get("oidc_provider_url", ""),
+        "client_id": raw.get("oidc_client_id", ""),
+        "client_secret": raw.get("oidc_client_secret", ""),
+        "scopes": raw.get("oidc_scopes", "") or "openid email profile",
+        "display_name": raw.get("oidc_display_name", "") or "SSO",
     }
