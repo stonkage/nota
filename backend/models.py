@@ -41,6 +41,7 @@ class ItemType(PyEnum):
     drawing = "drawing"
     code = "code"
     richtext = "richtext"
+    grocery = "grocery"
 
 
 class User(Base):

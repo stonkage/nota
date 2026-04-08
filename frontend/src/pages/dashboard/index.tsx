@@ -80,7 +80,7 @@ interface Item {
   id: number;
   title: string;
   content: string | null;
-  item_type: "note" | "list" | "image" | "drawing" | "code" | "richtext";
+  item_type: "note" | "list" | "image" | "drawing" | "code" | "richtext" | "grocery";
   color: string;
   pinned: boolean;
   archived: boolean;
@@ -258,7 +258,7 @@ function DashboardPage({ user }: { user: SessionUser }) {
   const [theme, setTheme] = useState<"dark" | "light">("dark");
   const [confettiEnabled, setConfettiEnabled] = useState(true);
   const [hideCompleted, setHideCompleted] = useState(false);
-  const [visibleTypes, setVisibleTypes] = useState<Set<string>>(new Set(["note", "list", "image", "drawing", "code", "richtext"]));
+  const [visibleTypes, setVisibleTypes] = useState<Set<string>>(new Set(["note", "list", "image", "drawing", "code", "richtext", "grocery"]));
   const [sortOrder, setSortOrder] = useState<"newest" | "oldest" | "az">("newest");
   const [textSize, setTextSize] = useState<TextSize>("medium");
   const [accentColor, setAccentColor] = useState(ACCENT_COLORS[0].color);
@@ -277,7 +277,7 @@ function DashboardPage({ user }: { user: SessionUser }) {
 
   // Compose modal
   const [composing, setComposing] = useState(false);
-  const [composeType, setComposeType] = useState<"note" | "list" | "image" | "drawing" | "code" | "richtext">("note");
+  const [composeType, setComposeType] = useState<"note" | "list" | "image" | "drawing" | "code" | "richtext" | "grocery">("note");
   const [newTitle, setNewTitle] = useState("");
   const [newNote, setNewNote] = useState("");
   const [checklistDraft, setChecklistDraft] = useState<{ text: string; checked: boolean }[]>([
@@ -864,12 +864,12 @@ function DashboardPage({ user }: { user: SessionUser }) {
     if (composeType === "image" && !newNote) return;
 
     let body: Record<string, unknown>;
-    if (composeType === "list") {
+    if (composeType === "list" || composeType === "grocery") {
       const checklist_items = checklistDraft
         .filter((ci) => ci.text.trim())
         .map((ci, i) => ({ text: ci.text, checked: ci.checked, position: i }));
       if (!checklist_items.length && !newTitle.trim()) return;
-      body = { title: newTitle, item_type: "list", labels: composeLabels, checklist_items };
+      body = { title: newTitle, item_type: composeType, labels: composeLabels, checklist_items };
     } else if (composeType === "drawing") {
       const dataUrl = getDrawingDataUrl();
       if (!dataUrl && !newTitle.trim()) return;
@@ -956,7 +956,7 @@ function DashboardPage({ user }: { user: SessionUser }) {
 
   async function shareNative(item: Item) {
     if (!navigator.share) return;
-    const text = item.item_type === "list"
+    const text = (item.item_type === "list" || item.item_type === "grocery")
       ? item.checklist_items.map((ci) => (ci.checked ? "☑" : "☐") + " " + ci.text).join("\n")
       : (item.content ?? "");
     try {
@@ -975,7 +975,7 @@ function DashboardPage({ user }: { user: SessionUser }) {
     const snapshot = editingItem;
 
     let body: Record<string, unknown>;
-    if (snapshot.item_type === "list") {
+    if (snapshot.item_type === "list" || snapshot.item_type === "grocery") {
       body = {
         title: currentTitle,
         checklist_items: currentChecklist
@@ -998,8 +998,8 @@ function DashboardPage({ user }: { user: SessionUser }) {
       return {
         ...i,
         title: currentTitle,
-        content: snapshot.item_type !== "list" ? currentNote : i.content,
-        checklist_items: snapshot.item_type === "list"
+        content: (snapshot.item_type !== "list" && snapshot.item_type !== "grocery") ? currentNote : i.content,
+        checklist_items: (snapshot.item_type === "list" || snapshot.item_type === "grocery")
           ? currentChecklist.filter((ci) => ci.text.trim()).map((ci, idx) => ({
               id: i.checklist_items[idx]?.id,
               text: ci.text,
@@ -1103,8 +1103,8 @@ function DashboardPage({ user }: { user: SessionUser }) {
   }
 
   async function copyItem(item: Item) {
-    const body = item.item_type === "list"
-      ? { title: `${item.title} (copy)`, item_type: "list" as const, labels: item.labels,
+    const body = (item.item_type === "list" || item.item_type === "grocery")
+      ? { title: `${item.title} (copy)`, item_type: item.item_type, labels: item.labels,
           checklist_items: item.checklist_items.map((ci, i) => ({ text: ci.text, checked: false, position: i })) }
       : { title: `${item.title} (copy)`, content: item.content, item_type: item.item_type, labels: item.labels };
     const res = await fetch("/api/items", {
@@ -1113,6 +1113,22 @@ function DashboardPage({ user }: { user: SessionUser }) {
     if (res.ok) {
       const newItem = (await res.json()) as Item;
       setItems((prev) => [newItem, ...prev]);
+    }
+  }
+
+  async function clearCheckedItems(item: Item) {
+    const remaining = item.checklist_items.filter((ci) => !ci.checked);
+    const res = await fetch(`/api/items/${item.id}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        checklist_items: remaining.map((ci, i) => ({ text: ci.text, checked: false, position: i })),
+      }),
+    });
+    if (res.ok) {
+      const updated = (await res.json()) as Item;
+      setItems((prev) => prev.map((i) => (i.id === updated.id ? updated : i)));
+      setEditingItem((prev) => prev?.id === item.id ? updated : prev);
     }
   }
 
@@ -1201,6 +1217,7 @@ function DashboardPage({ user }: { user: SessionUser }) {
   const filtered = activeItems.filter((i) => {
     if (activeFilter === "notes" && i.item_type !== "note") return false;
     if (activeFilter === "lists" && i.item_type !== "list") return false;
+    if (activeFilter === "grocery" && i.item_type !== "grocery") return false;
     if (activeFilter === "images" && i.item_type !== "image") return false;
     if (activeFilter === "richtext" && i.item_type !== "richtext") return false;
     if (activeFilter === "drawings" && i.item_type !== "drawing") return false;
@@ -1213,6 +1230,7 @@ function DashboardPage({ user }: { user: SessionUser }) {
       activeFilter !== "richtext" &&
       activeFilter !== "drawings" &&
       activeFilter !== "code" &&
+      activeFilter !== "grocery" &&
       !(i.labels ?? []).includes(activeFilter)
     )
       return false;
@@ -1310,6 +1328,14 @@ function DashboardPage({ user }: { user: SessionUser }) {
                 onClick={() => handleFilterClick("lists")}
               >
                 <IconList /> Lists
+              </button>
+            )}
+            {visibleTypes.has("grocery") && (
+              <button
+                className={`${styles.navBtn} ${activeFilter === "grocery" ? styles.navActive : ""}`}
+                onClick={() => handleFilterClick("grocery")}
+              >
+                <IconGrocery /> Grocery
               </button>
             )}
             {visibleTypes.has("image") && (
@@ -1548,6 +1574,11 @@ function DashboardPage({ user }: { user: SessionUser }) {
                       <IconList /><span className={styles.fabLabel}>List</span>
                     </button>
                   )}
+                  {visibleTypes.has("grocery") && (
+                    <button className={styles.fabSub} onClick={() => { setComposeType("grocery"); setComposing(true); fabClose.close(() => setFabOpen(false)); }}>
+                      <IconGrocery /><span className={styles.fabLabel}>Grocery</span>
+                    </button>
+                  )}
                   {visibleTypes.has("note") && (
                     <button className={styles.fabSub} onClick={() => { setComposeType("note"); setComposing(true); fabClose.close(() => setFabOpen(false)); }}>
                       <IconNote /><span className={styles.fabLabel}>Note</span>
@@ -1558,7 +1589,7 @@ function DashboardPage({ user }: { user: SessionUser }) {
               <button className={`${styles.fab} ${fabOpen ? styles.fabRotated : ""}`} title="New item" onClick={() => {
                 if (fabOpen) { fabClose.close(() => setFabOpen(false)); return; }
                 if (visibleTypes.size === 1) {
-                  const only = [...visibleTypes][0] as "note" | "list" | "image" | "drawing" | "code" | "richtext";
+                  const only = [...visibleTypes][0] as "note" | "list" | "image" | "drawing" | "code" | "richtext" | "grocery";
                   setComposeType(only); setComposing(true);
                 } else { setFabOpen(true); }
               }}>
@@ -1672,11 +1703,11 @@ function DashboardPage({ user }: { user: SessionUser }) {
                   <label className={styles.settingsLabel}>Note types</label>
                   <span className={styles.settingsHint}>Show and create only selected types</span>
                   <div className={styles.themeToggle} style={{ flexWrap: "wrap", marginTop: "0.375rem" }}>
-                    {(["note", "richtext", "list", "image", "drawing", "code"] as const).map((type) => (
+                    {(["note", "richtext", "list", "grocery", "image", "drawing", "code"] as const).map((type) => (
                       <button key={type}
                         className={`${styles.themeBtn} ${visibleTypes.has(type) ? styles.themeBtnActive : ""}`}
                         onClick={() => toggleVisibleType(type)}>
-                        {{ note: "Text Notes", richtext: "Rich Text", list: "Lists", image: "Images", drawing: "Drawings", code: "Code" }[type]}
+                        {{ note: "Text Notes", richtext: "Rich Text", list: "Lists", grocery: "Grocery", image: "Images", drawing: "Drawings", code: "Code" }[type]}
                       </button>
                     ))}
                   </div>
@@ -2137,7 +2168,7 @@ function DashboardPage({ user }: { user: SessionUser }) {
           <div className={styles.cardMenuSheet} onClick={(e) => e.stopPropagation()}>
             <div className={styles.cardMenuHandle} />
             <div className={styles.cardMenuTitle}>
-              {cardMenuOpen.title || (cardMenuOpen.item_type === "list" ? "List" : cardMenuOpen.item_type === "richtext" ? "Rich text" : cardMenuOpen.item_type === "code" ? "Code" : cardMenuOpen.item_type === "drawing" ? "Drawing" : "Note")}
+              {cardMenuOpen.title || (cardMenuOpen.item_type === "list" ? "List" : cardMenuOpen.item_type === "grocery" ? "Grocery list" : cardMenuOpen.item_type === "richtext" ? "Rich text" : cardMenuOpen.item_type === "code" ? "Code" : cardMenuOpen.item_type === "drawing" ? "Drawing" : "Note")}
             </div>
             <div className={styles.cardMenuMeta}>
               Edited {new Date(cardMenuOpen.updated_at).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}
@@ -2170,6 +2201,11 @@ function DashboardPage({ user }: { user: SessionUser }) {
                 <button className={styles.cardMenuItem} onClick={() => { const item = cardMenuOpen; setCardMenuOpen(null); void shareNative(item); }}>
                   <IconShare /> Share
                 </button>
+                {cardMenuOpen.item_type === "grocery" && cardMenuOpen.checklist_items.some((ci) => ci.checked) && (
+                  <button className={styles.cardMenuItem} onClick={() => { const item = cardMenuOpen; setCardMenuOpen(null); void clearCheckedItems(item); }}>
+                    <IconGrocery /> Clear checked
+                  </button>
+                )}
                 <button className={styles.cardMenuItem} onClick={() => { const id = cardMenuOpen.id; setCardMenuOpen(null); void archiveItem(id); }}>
                   <IconArchive /> Archive
                 </button>
@@ -2396,7 +2432,7 @@ function DashboardPage({ user }: { user: SessionUser }) {
               {composeType === "note" ? (
                 <textarea className={styles.contentInput} placeholder="Take a note…" value={newNote}
                   onChange={(e) => setNewNote(e.target.value)} rows={4} />
-              ) : composeType === "list" ? (
+              ) : composeType === "list" || composeType === "grocery" ? (
                 <div className={styles.checklistCompose}>
                   {checklistDraft.map((ci, i) => (
                     <div key={i} className={styles.checklistRow}>
@@ -2503,7 +2539,7 @@ function DashboardPage({ user }: { user: SessionUser }) {
                 <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z"/></svg>
               </button>
               <span className={styles.editHeaderTitle}>
-                {editingItem.item_type === "list" ? "Edit list" : editingItem.item_type === "drawing" ? "Edit drawing" : editingItem.item_type === "code" ? "Edit code" : editingItem.item_type === "richtext" ? "Edit rich text" : "Edit note"}
+                {editingItem.item_type === "list" ? "Edit list" : editingItem.item_type === "grocery" ? "Edit grocery list" : editingItem.item_type === "drawing" ? "Edit drawing" : editingItem.item_type === "code" ? "Edit code" : editingItem.item_type === "richtext" ? "Edit rich text" : "Edit note"}
               </span>
               <button className={styles.hamburger} onClick={() => setCardMenuOpen(editingItem)} title="Actions">
                 <IconMoreVert />
@@ -2660,6 +2696,12 @@ function DashboardPage({ user }: { user: SessionUser }) {
               <span className={styles.editedDate}>
                 Edited {new Date(editingItem.updated_at).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })}
               </span>
+              {editingItem.item_type === "grocery" && editChecklist.some((ci) => ci.checked) && (
+                <button className={styles.btnGhost} style={{ fontSize: "0.8rem", marginTop: "0.5rem" }}
+                  onClick={() => void clearCheckedItems(editingItem)}>
+                  Clear checked
+                </button>
+              )}
               {editingItem.is_shared_with_me && (
                 <p className={styles.sharedBadge} style={{ marginTop: "0.25rem" }}>Shared by {editingItem.owner_username}</p>
               )}
@@ -2831,6 +2873,14 @@ function IconList() {
   );
 }
 
+function IconGrocery() {
+  return (
+    <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" style={{ flexShrink: 0 }}>
+      <path d="M7 18c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm10 0c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zM7.17 14.17l.03.03H17c.75 0 1.41-.41 1.75-1.03l3.24-5.88A1 1 0 0 0 21.12 6H5.21L4.27 4H1v2h2l3.6 7.59L5.25 16c-.16.28-.25.61-.25.96C5 18.1 5.9 19 7 19h14v-2H7.42a.17.17 0 0 1-.25-.17z"/>
+    </svg>
+  );
+}
+
 function IconLogout() {
   return (
     <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor">
@@ -2946,33 +2996,38 @@ function NoteCard({
           </pre>
         </div>
       )}
-      {item.item_type !== "image" && item.item_type !== "drawing" && item.item_type !== "code" && item.item_type !== "richtext" && item.content && (
+      {item.item_type !== "image" && item.item_type !== "drawing" && item.item_type !== "code" && item.item_type !== "richtext" && item.item_type !== "grocery" && item.content && (
         <p className={styles.cardContent}>{item.content}</p>
       )}
-      {item.item_type === "list" && item.checklist_items.length > 0 && (
-        <ul className={styles.checklist}>
-          {item.checklist_items.filter((ci) => !hideCompleted || !ci.checked).map((ci, i) => (
-            <li
-              key={i}
-              className={`${styles.checklistCardItem} ${ci.checked ? styles.checked : ""}`}
-              onDoubleClick={(e) => { e.stopPropagation(); if (canEdit) onToggleCheck(item, i); }}
-            >
-              <span className={styles.checkboxIcon}>
-                {ci.checked ? (
-                  <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor">
-                    <path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-9 14l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z" />
-                  </svg>
-                ) : (
-                  <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor">
-                    <path d="M19 5v14H5V5h14m0-2H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2z" />
-                  </svg>
-                )}
-              </span>
-              <span>{ci.text}</span>
-            </li>
-          ))}
-        </ul>
-      )}
+      {(item.item_type === "list" || item.item_type === "grocery") && item.checklist_items.length > 0 && (() => {
+        const sorted = item.item_type === "grocery"
+          ? [...item.checklist_items].sort((a, b) => Number(a.checked) - Number(b.checked))
+          : item.checklist_items;
+        return (
+          <ul className={styles.checklist}>
+            {sorted.filter((ci) => !hideCompleted || !ci.checked).map((ci, i) => (
+              <li
+                key={i}
+                className={`${styles.checklistCardItem} ${ci.checked ? styles.checked : ""}`}
+                onDoubleClick={(e) => { e.stopPropagation(); if (canEdit) onToggleCheck(item, item.checklist_items.indexOf(ci)); }}
+              >
+                <span className={styles.checkboxIcon}>
+                  {ci.checked ? (
+                    <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor">
+                      <path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-9 14l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z" />
+                    </svg>
+                  ) : (
+                    <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor">
+                      <path d="M19 5v14H5V5h14m0-2H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2z" />
+                    </svg>
+                  )}
+                </span>
+                <span>{ci.text}</span>
+              </li>
+            ))}
+          </ul>
+        );
+      })()}
       {item.is_shared_with_me && (
         <div className={styles.sharedBadge}>Shared by {item.owner_username}</div>
       )}
