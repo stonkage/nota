@@ -244,16 +244,30 @@ async def oidc_callback(
 
     provider_url = cfg["provider_url"].rstrip("/")
 
+    disco_url = f"{provider_url}/.well-known/openid-configuration"
+
     async with httpx.AsyncClient(timeout=15.0) as client:
         # Fetch OIDC discovery document
         try:
-            disco_res = await client.get(f"{provider_url}/.well-known/openid-configuration")
-            disco_res.raise_for_status()
+            disco_res = await client.get(disco_url)
+            if disco_res.status_code != 200:
+                raise HTTPException(
+                    status_code=status.HTTP_502_BAD_GATEWAY,
+                    detail=f"OIDC discovery returned HTTP {disco_res.status_code} for {disco_url}",
+                )
+            ct = disco_res.headers.get("content-type", "")
+            if "json" not in ct:
+                raise HTTPException(
+                    status_code=status.HTTP_502_BAD_GATEWAY,
+                    detail=f"OIDC discovery returned non-JSON ({ct}) for {disco_url}. Check provider URL.",
+                )
             disco: dict = disco_res.json()
+        except HTTPException:
+            raise
         except Exception as exc:
             raise HTTPException(
                 status_code=status.HTTP_502_BAD_GATEWAY,
-                detail=f"OIDC discovery failed: {exc}",
+                detail=f"OIDC discovery failed for {disco_url}: {exc}",
             )
 
         # Exchange authorisation code for tokens

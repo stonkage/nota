@@ -36,15 +36,27 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
   // Fetch OIDC discovery document
   let authorizationEndpoint: string;
+  const discoUrl = `${cfg.provider_url.replace(/\/$/, "")}/.well-known/openid-configuration`;
   try {
-    const discoRes = await fetch(
-      `${cfg.provider_url.replace(/\/$/, "")}/.well-known/openid-configuration`,
-    );
+    const discoRes = await fetch(discoUrl);
+    if (!discoRes.ok) {
+      return res.status(502).json({
+        error: `OIDC discovery returned HTTP ${discoRes.status} for ${discoUrl}`,
+      });
+    }
+    const ct = discoRes.headers.get("content-type") ?? "";
+    if (!ct.includes("json")) {
+      return res.status(502).json({
+        error: `OIDC discovery returned non-JSON response (${ct}) for ${discoUrl}`,
+      });
+    }
     const disco = (await discoRes.json()) as { authorization_endpoint?: string };
     authorizationEndpoint = disco.authorization_endpoint ?? "";
-    if (!authorizationEndpoint) throw new Error("No authorization_endpoint in discovery doc");
+    if (!authorizationEndpoint) {
+      return res.status(502).json({ error: `No authorization_endpoint in discovery doc at ${discoUrl}` });
+    }
   } catch (err) {
-    return res.status(502).json({ error: `OIDC discovery failed: ${String(err)}` });
+    return res.status(502).json({ error: `OIDC discovery failed for ${discoUrl}: ${String(err)}` });
   }
 
   // Build authorisation URL
