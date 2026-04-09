@@ -343,6 +343,15 @@
   color: var(--text-secondary);
 }
 
+.checkboxIconTappable {
+  cursor: pointer;
+  padding: 0.15rem;
+  margin: -0.15rem;
+  border-radius: 4px;
+  transition: background 0.1s;
+}
+.checkboxIconTappable:hover { background: rgba(255,255,255,0.12); }
+
 .checked .checkboxIcon { color: var(--accent); }
 .checked span:last-child {
   text-decoration: line-through;
