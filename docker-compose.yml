@@ -12,6 +12,7 @@ services:
       - APP_ORIGIN=https://${APP_DOMAIN}
     networks:
       - traefik
+      - internal
     labels:
       - "traefik.enable=true"
       - "traefik.docker.network=nginx"
