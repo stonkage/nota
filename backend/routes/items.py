@@ -26,6 +26,7 @@ class ChecklistItemSchema(BaseModel):
     text: str
     checked: bool = False
     position: int = 0
+    category: str | None = None
 
     class Config:
         from_attributes = True
@@ -141,7 +142,7 @@ def _assert_can_edit(item: Item, db_user: User, current_user: CurrentUser) -> No
 
 def _build_response(item: Item, db_user_id: int) -> dict:
     checklist_items = [
-        {"id": ci.id, "text": ci.text, "checked": ci.checked, "position": ci.position}
+        {"id": ci.id, "text": ci.text, "checked": ci.checked, "position": ci.position, "category": ci.category}
         for ci in item.checklist_items
     ]
     shares = [
@@ -245,6 +246,7 @@ async def create_item(
             text=ci.text,
             checked=ci.checked,
             position=ci.position,
+            category=ci.category,
         ))
 
     await db.flush()
@@ -286,6 +288,7 @@ async def update_item(
                 text=ci.text,
                 checked=ci.checked,
                 position=ci.position,
+                category=ci.category,
             ))
 
     await db.flush()
@@ -512,6 +515,7 @@ async def restore_items(
                 text=str(ci.get("text", ""))[:1000],
                 checked=bool(ci.get("checked", False)),
                 position=pos,
+                category=str(ci.get("category", ""))[:100] or None,
             ))
 
         created += 1

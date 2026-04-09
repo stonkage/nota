@@ -127,5 +127,6 @@ class ChecklistItem(Base):
     text = Column(String(1000), nullable=False)
     checked = Column(Boolean, nullable=False, default=False)
     position = Column(Integer, nullable=False, default=0)
+    category = Column(String(100), nullable=True)
 
     item = relationship("Item", back_populates="checklist_items")
