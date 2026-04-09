@@ -31,14 +31,21 @@ function applyAccentColor(color: string, dark: string) {
   localStorage.setItem("accentDark", dark);
 }
 
-async function fireConfetti() {
+async function fireConfetti(type?: "grocery") {
   if (typeof window === "undefined") return;
   const mod = await import("canvas-confetti");
   // canvas-confetti is CJS; webpack wraps as { default: fn } but fallback to mod itself
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const fn = (mod as any).default ?? mod;
-  if (typeof fn === "function") {
-    void (fn as (o: Record<string, unknown>) => void)({ particleCount: 120, spread: 70, origin: { y: 0.6 } });
+  if (typeof fn !== "function") return;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const fire = fn as any;
+  if (type === "grocery" && typeof fire.shapeFromText === "function") {
+    const foods = ["🍎", "🥦", "🍋", "🥕", "🍇", "🫐", "🧄", "🥑", "🍓", "🌽"];
+    const shapes = foods.map((emoji: string) => fire.shapeFromText({ text: emoji, scalar: 2 }));
+    fire({ particleCount: 80, spread: 80, origin: { y: 0.6 }, shapes, scalar: 2 });
+  } else {
+    fire({ particleCount: 120, spread: 70, origin: { y: 0.6 } });
   }
 }
 
@@ -281,7 +288,7 @@ function DashboardPage({ user }: { user: SessionUser }) {
   const [composeType, setComposeType] = useState<"note" | "list" | "image" | "drawing" | "code" | "richtext" | "grocery">("note");
   const [newTitle, setNewTitle] = useState("");
   const [newNote, setNewNote] = useState("");
-  const [checklistDraft, setChecklistDraft] = useState<{ text: string; checked: boolean }[]>([
+  const [checklistDraft, setChecklistDraft] = useState<{ text: string; checked: boolean; category?: string | null }[]>([
     { text: "", checked: false },
   ]);
   const [composeLabels, setComposeLabels] = useState<string[]>([]);
@@ -296,6 +303,10 @@ function DashboardPage({ user }: { user: SessionUser }) {
   // latest value even if React hasn't committed the re-render yet
   const editChecklistRef = useRef<{ text: string; checked: boolean; category?: string | null }[]>([]);
   const [groceryQuickAdd, setGroceryQuickAdd] = useState("");
+  const [groceryCategories, setGroceryCategories] = useState<string[]>([]);
+  const [settingGroceryCategories, setSettingGroceryCategories] = useState<string[]>([]);
+  const [settingGroceryCatInput, setSettingGroceryCatInput] = useState("");
+  const [settingGroceryCatMsg, setSettingGroceryCatMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const editTitleRef = useRef("");
   const editNoteRef = useRef("");
   const dragIndexRef = useRef<number | null>(null);
@@ -390,6 +401,13 @@ function DashboardPage({ user }: { user: SessionUser }) {
   }, []);
 
   useEffect(() => { void fetchItems(); }, [fetchItems]);
+
+  useEffect(() => {
+    fetch("/api/settings/public")
+      .then((r) => r.ok ? r.json() : { grocery_categories: [] })
+      .then((d: { grocery_categories: string[] }) => setGroceryCategories(d.grocery_categories ?? []))
+      .catch(() => {});
+  }, []);
 
   // Fetch profile on mount (for avatar/display name in drawer)
   useEffect(() => {
@@ -553,6 +571,7 @@ function DashboardPage({ user }: { user: SessionUser }) {
             oidc_client_secret: string;
             oidc_scopes: string;
             oidc_display_name: string;
+            grocery_categories: string;
           };
           setSettingMinPwLen(sd.min_password_length);
           setSettingAutoArchive(sd.auto_archive_completed_lists);
@@ -565,6 +584,9 @@ function DashboardPage({ user }: { user: SessionUser }) {
           setSettingOidcClientSecret(sd.oidc_client_secret);
           setSettingOidcScopes(sd.oidc_scopes || "openid email profile");
           setSettingOidcDisplayName(sd.oidc_display_name || "SSO");
+          setSettingGroceryCategories(sd.grocery_categories ? sd.grocery_categories.split(",").map((c) => c.trim()).filter(Boolean) : []);
+          setSettingGroceryCatInput("");
+          setSettingGroceryCatMsg(null);
         }
       }
     } catch { /* ignore */ }
@@ -641,6 +663,21 @@ function DashboardPage({ user }: { user: SessionUser }) {
       setSettingOidcMsg({ ok: true, text: "OIDC settings saved." });
     } else {
       setSettingOidcMsg({ ok: false, text: "Failed to save." });
+    }
+  }
+
+  async function saveGroceryCategories() {
+    setSettingGroceryCatMsg(null);
+    const res = await fetch("/api/admin/settings", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ grocery_categories: settingGroceryCategories.join(",") }),
+    });
+    if (res.ok) {
+      setGroceryCategories(settingGroceryCategories);
+      setSettingGroceryCatMsg({ ok: true, text: "Categories saved." });
+    } else {
+      setSettingGroceryCatMsg({ ok: false, text: "Failed to save." });
     }
   }
 
@@ -869,7 +906,7 @@ function DashboardPage({ user }: { user: SessionUser }) {
     if (composeType === "list" || composeType === "grocery") {
       const checklist_items = checklistDraft
         .filter((ci) => ci.text.trim())
-        .map((ci, i) => ({ text: ci.text, checked: ci.checked, position: i }));
+        .map((ci, i) => ({ text: ci.text, checked: ci.checked, position: i, category: ci.category ?? null }));
       if (!checklist_items.length && !newTitle.trim()) return;
       body = { title: newTitle, item_type: composeType, labels: composeLabels, checklist_items };
     } else if (composeType === "drawing") {
@@ -1132,6 +1169,10 @@ function DashboardPage({ user }: { user: SessionUser }) {
       const updated = (await res.json()) as Item;
       setItems((prev) => prev.map((i) => (i.id === updated.id ? updated : i)));
       setEditingItem((prev) => prev?.id === item.id ? updated : prev);
+      // Sync the edit modal checklist state
+      const nextCl = updated.checklist_items.map((ci) => ({ text: ci.text, checked: ci.checked, category: ci.category }));
+      editChecklistRef.current = nextCl;
+      setEditChecklist(nextCl);
     }
   }
 
@@ -1191,6 +1232,13 @@ function DashboardPage({ user }: { user: SessionUser }) {
     const updatedChecklist = item.checklist_items.map((ci, i) =>
       i === index ? { ...ci, checked: !ci.checked } : ci
     );
+    // Optimistic update so the card reflects the change immediately
+    setItems((prev) => prev.map((it) =>
+      it.id === item.id ? { ...it, checklist_items: updatedChecklist } : it
+    ));
+    if (confettiEnabled && updatedChecklist.length > 0 && updatedChecklist.every((ci) => ci.checked)) {
+      void fireConfetti(item.item_type === "grocery" ? "grocery" : undefined);
+    }
     const res = await fetch(`/api/items/${item.id}`, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
@@ -1199,16 +1247,16 @@ function DashboardPage({ user }: { user: SessionUser }) {
           text: ci.text,
           checked: ci.checked,
           position: i,
+          category: ci.category ?? null,
         })),
       }),
     });
     if (res.ok) {
       const updated = (await res.json()) as Item;
-      setItems((prev) => prev.map((i) => (i.id === updated.id ? updated : i)));
-      // Fire confetti when all items in the list become checked
-      if (confettiEnabled && updatedChecklist.length > 0 && updatedChecklist.every((ci) => ci.checked)) {
-        void fireConfetti();
-      }
+      setItems((prev) => prev.map((it) => (it.id === updated.id ? updated : it)));
+    } else {
+      // Revert optimistic update on failure
+      setItems((prev) => prev.map((it) => (it.id === item.id ? item : it)));
     }
   }
 
@@ -1980,6 +2028,62 @@ function DashboardPage({ user }: { user: SessionUser }) {
                 </div>
               )}
 
+              {/* Grocery categories — admin only */}
+              {user.role === "admin" && (
+                <div className={styles.settingsSection}>
+                  <div className={styles.settingsSectionTitle}>Grocery Categories</div>
+                  <div className={styles.settingsField}>
+                    <span className={styles.settingsHint}>Categories available in grocery list dropdowns. Shown to all users.</span>
+                  </div>
+                  <div className={styles.groceryCatList}>
+                    {settingGroceryCategories.map((cat, i) => (
+                      <div key={i} className={styles.groceryCatChip}>
+                        <span>{cat}</span>
+                        <button
+                          className={styles.groceryCatChipRemove}
+                          onClick={() => setSettingGroceryCategories((prev) => prev.filter((_, j) => j !== i))}
+                        >✕</button>
+                      </div>
+                    ))}
+                  </div>
+                  <div className={styles.settingsBtnRow} style={{ alignItems: "center" }}>
+                    <input
+                      className={styles.settingsInput}
+                      placeholder="New category…"
+                      value={settingGroceryCatInput}
+                      onChange={(e) => setSettingGroceryCatInput(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          const v = settingGroceryCatInput.trim();
+                          if (v && !settingGroceryCategories.includes(v)) {
+                            setSettingGroceryCategories((prev) => [...prev, v]);
+                          }
+                          setSettingGroceryCatInput("");
+                        }
+                      }}
+                      style={{ flex: 1 }}
+                    />
+                    <button
+                      className={styles.btnGhost}
+                      style={{ flexShrink: 0 }}
+                      onClick={() => {
+                        const v = settingGroceryCatInput.trim();
+                        if (v && !settingGroceryCategories.includes(v)) {
+                          setSettingGroceryCategories((prev) => [...prev, v]);
+                        }
+                        setSettingGroceryCatInput("");
+                      }}
+                    >Add</button>
+                  </div>
+                  {settingGroceryCatMsg && (
+                    <p className={`${styles.settingsMsg} ${settingGroceryCatMsg.ok ? styles.settingsMsgOk : styles.settingsMsgErr}`}>{settingGroceryCatMsg.text}</p>
+                  )}
+                  <div className={styles.settingsBtnRow}>
+                    <button className={styles.btnAccent} onClick={() => void saveGroceryCategories()}>Save Categories</button>
+                  </div>
+                </div>
+              )}
+
               {/* Backup & Restore */}
               <div className={styles.settingsSection}>
                 <div className={styles.settingsSectionTitle}>Backup &amp; Restore</div>
@@ -2435,7 +2539,7 @@ function DashboardPage({ user }: { user: SessionUser }) {
               {composeType === "note" ? (
                 <textarea className={styles.contentInput} placeholder="Take a note…" value={newNote}
                   onChange={(e) => setNewNote(e.target.value)} rows={4} />
-              ) : composeType === "list" || composeType === "grocery" ? (
+              ) : composeType === "list" ? (
                 <div className={styles.checklistCompose}>
                   {checklistDraft.map((ci, i) => (
                     <div key={i} className={styles.checklistRow}>
@@ -2448,6 +2552,39 @@ function DashboardPage({ user }: { user: SessionUser }) {
                           if (e.key === "Backspace" && !ci.text && checklistDraft.length > 1) { e.preventDefault(); setChecklistDraft((d) => d.filter((_, j) => j !== i)); }
                         }}
                         autoFocus={i === checklistDraft.length - 1 && i > 0} />
+                      {checklistDraft.length > 1 && (
+                        <button className={styles.checklistRemove} onClick={() => setChecklistDraft((d) => d.filter((_, j) => j !== i))}>✕</button>
+                      )}
+                    </div>
+                  ))}
+                  <button className={styles.btnGhost} style={{ fontSize: "0.8rem", padding: "0.25rem 0.5rem" }}
+                    onClick={() => setChecklistDraft((d) => [...d, { text: "", checked: false }])}>+ Add item</button>
+                </div>
+              ) : composeType === "grocery" ? (
+                <div className={styles.checklistCompose}>
+                  {checklistDraft.map((ci, i) => (
+                    <div key={i} className={styles.checklistRow}>
+                      <input type="checkbox" checked={ci.checked}
+                        onChange={(e) => setChecklistDraft((d) => d.map((x, j) => j === i ? { ...x, checked: e.target.checked } : x))} />
+                      <input className={styles.checklistInput} placeholder="Item" value={ci.text}
+                        onChange={(e) => setChecklistDraft((d) => d.map((x, j) => j === i ? { ...x, text: e.target.value } : x))}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") { e.preventDefault(); setChecklistDraft((d) => [...d, { text: "", checked: false, category: ci.category }]); }
+                          if (e.key === "Backspace" && !ci.text && checklistDraft.length > 1) { e.preventDefault(); setChecklistDraft((d) => d.filter((_, j) => j !== i)); }
+                        }}
+                        autoFocus={i === checklistDraft.length - 1 && i > 0} />
+                      {groceryCategories.length > 0 && (
+                        <select
+                          className={styles.groceryCategorySelect}
+                          value={ci.category ?? ""}
+                          onChange={(e) => setChecklistDraft((d) => d.map((x, j) => j === i ? { ...x, category: e.target.value || null } : x))}
+                        >
+                          <option value="">No category</option>
+                          {groceryCategories.map((cat) => (
+                            <option key={cat} value={cat}>{cat}</option>
+                          ))}
+                        </select>
+                      )}
                       {checklistDraft.length > 1 && (
                         <button className={styles.checklistRemove} onClick={() => setChecklistDraft((d) => d.filter((_, j) => j !== i))}>✕</button>
                       )}
@@ -2648,7 +2785,7 @@ function DashboardPage({ user }: { user: SessionUser }) {
                           editChecklistRef.current = next;
                           setEditChecklist(next);
                           if (checked && confettiEnabled && next.length > 0 && next.every((ci) => ci.checked)) {
-                            void fireConfetti();
+                            void fireConfetti("grocery");
                           }
                         }}
                       />
@@ -2675,19 +2812,25 @@ function DashboardPage({ user }: { user: SessionUser }) {
                           }
                         }}
                       />
-                      <input
-                        className={styles.groceryCategoryInput}
-                        value={ci.category ?? ""}
-                        placeholder="Category"
-                        onChange={(e) => {
-                          const category = e.target.value || null;
-                          setEditChecklist((d) => {
-                            const next = d.map((x, j) => (j === i ? { ...x, category } : x));
-                            editChecklistRef.current = next;
-                            return next;
-                          });
-                        }}
-                      />
+                      {groceryCategories.length > 0 && (
+                        <select
+                          className={styles.groceryCategorySelect}
+                          value={ci.category ?? ""}
+                          onChange={(e) => {
+                            const category = e.target.value || null;
+                            setEditChecklist((d) => {
+                              const next = d.map((x, j) => (j === i ? { ...x, category } : x));
+                              editChecklistRef.current = next;
+                              return next;
+                            });
+                          }}
+                        >
+                          <option value="">No category</option>
+                          {groceryCategories.map((cat) => (
+                            <option key={cat} value={cat}>{cat}</option>
+                          ))}
+                        </select>
+                      )}
                       {editChecklist.length > 1 && (
                         <button
                           className={styles.checklistRemove}

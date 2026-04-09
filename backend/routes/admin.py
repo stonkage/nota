@@ -50,6 +50,7 @@ class AppSettingsResponse(BaseModel):
     oidc_client_secret: str
     oidc_scopes: str
     oidc_display_name: str
+    grocery_categories: str
 
 
 class UserListItem(BaseModel):
@@ -115,6 +116,7 @@ class AppSettingsUpdate(BaseModel):
     oidc_client_secret: str | None = None
     oidc_scopes: str | None = None
     oidc_display_name: str | None = None
+    grocery_categories: str | None = None
 
     @field_validator("min_password_length")
     @classmethod
@@ -188,6 +190,8 @@ async def update_settings(
         updates["oidc_scopes"] = body.oidc_scopes
     if body.oidc_display_name is not None:
         updates["oidc_display_name"] = body.oidc_display_name
+    if body.grocery_categories is not None:
+        updates["grocery_categories"] = body.grocery_categories
 
     for key, value in updates.items():
         result = await db.execute(select(AppSetting).where(AppSetting.key == key))

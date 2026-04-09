@@ -900,6 +900,71 @@
 }
 .checklistRemove:hover { color: var(--danger); }
 
+/* ── Grocery category select (edit modal and compose) ───────────────────── */
+.groceryCategorySelect {
+  width: 7.5rem;
+  flex-shrink: 0;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: 0.75rem;
+  outline: none;
+  padding: 0.2rem 0.3rem;
+  cursor: pointer;
+}
+.groceryCategorySelect:focus { border-color: var(--accent); color: var(--text-primary); }
+
+@media (max-width: 480px) {
+  .groceryCategorySelect {
+    width: 100%;
+    margin-top: 0.25rem;
+  }
+  /* Wrap grocery row so category select goes below the item text */
+  .checklistRow:has(.groceryCategorySelect) {
+    flex-wrap: wrap;
+  }
+  .checklistRow:has(.groceryCategorySelect) .checklistInput {
+    flex: 1 1 60%;
+    min-width: 0;
+  }
+  .checklistRow:has(.groceryCategorySelect) .groceryCategorySelect {
+    flex: 1 1 100%;
+    order: 10;
+  }
+}
+
+/* ── Grocery settings category chips ────────────────────────────────────── */
+.groceryCatList {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-bottom: 0.5rem;
+  min-height: 1.5rem;
+}
+.groceryCatChip {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  background: rgba(255,255,255,0.08);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 0.2rem 0.55rem;
+  font-size: 0.8rem;
+  color: var(--text-primary);
+}
+.groceryCatChipRemove {
+  background: none;
+  border: none;
+  color: var(--text-secondary);
+  font-size: 0.7rem;
+  cursor: pointer;
+  padding: 0;
+  line-height: 1;
+}
+.groceryCatChipRemove:hover { color: var(--danger); }
+
 /* ── Grocery category header (card preview) ─────────────────────────────── */
 .groceryCatHeader {
   font-size: 0.72rem;
@@ -911,24 +976,6 @@
   list-style: none;
   border: none;
 }
-
-/* ── Grocery edit modal — category input per row ────────────────────────── */
-.groceryCategoryInput {
-  width: 6.5rem;
-  flex-shrink: 0;
-  background: transparent;
-  border: none;
-  border-bottom: 1px dashed var(--border);
-  color: var(--text-secondary);
-  font-family: inherit;
-  font-size: 0.75rem;
-  outline: none;
-  padding: 0.2rem 0.25rem;
-  border-radius: 0;
-  transition: border-color 0.15s;
-}
-.groceryCategoryInput::placeholder { opacity: 0.45; }
-.groceryCategoryInput:focus { border-color: var(--accent); color: var(--text-primary); }
 
 /* ── Grocery quick-add bar ───────────────────────────────────────────────── */
 .groceryQuickAddBar {

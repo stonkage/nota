@@ -19,6 +19,7 @@ _DEFAULTS: dict[str, str] = {
     "oidc_client_secret": "",
     "oidc_scopes": "openid email profile",
     "oidc_display_name": "SSO",
+    "grocery_categories": "",
 }
 
 
@@ -50,6 +51,7 @@ async def get_all_settings(db: AsyncSession) -> dict:
         "oidc_client_secret": raw.get("oidc_client_secret", ""),
         "oidc_scopes": raw.get("oidc_scopes", "") or "openid email profile",
         "oidc_display_name": raw.get("oidc_display_name", "") or "SSO",
+        "grocery_categories": raw.get("grocery_categories", ""),
     }
 
 
