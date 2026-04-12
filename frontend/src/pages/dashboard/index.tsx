@@ -2684,13 +2684,17 @@ function DashboardPage({ user }: { user: SessionUser }) {
                           }
                         }}
                       />
-                      <input
+                      <textarea
                         className={`${styles.checklistInput}${ci.checked ? ` ${styles.checklistInputChecked}` : ""}`}
                         value={ci.text}
+                        rows={1}
                         autoFocus={i === editChecklist.length - 1 && i > 0}
                         onFocus={onInputFocus}
                         onChange={(e) => {
-                          const text = e.target.value;
+                          const el = e.target;
+                          el.style.height = "auto";
+                          el.style.height = `${el.scrollHeight}px`;
+                          const text = el.value;
                           setEditChecklist((d) => {
                             const next = d.map((x, j) => (j === i ? { ...x, text } : x));
                             editChecklistRef.current = next;
