@@ -1,6 +1,6 @@
 {
   "name": "keepclone-frontend",
-  "version": "0.87",
+  "version": "0.88",
   "private": true,
   "scripts": {
     "dev": "next dev",

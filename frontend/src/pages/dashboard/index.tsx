@@ -31,21 +31,14 @@ function applyAccentColor(color: string, dark: string) {
   localStorage.setItem("accentDark", dark);
 }
 
-async function fireConfetti(type?: "grocery") {
+async function fireConfetti() {
   if (typeof window === "undefined") return;
   const mod = await import("canvas-confetti");
   // canvas-confetti is CJS; webpack wraps as { default: fn } but fallback to mod itself
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const fn = (mod as any).default ?? mod;
-  if (typeof fn !== "function") return;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const fire = fn as any;
-  if (type === "grocery" && typeof fire.shapeFromText === "function") {
-    const foods = ["🍎", "🥦", "🍋", "🥕", "🍇", "🫐", "🧄", "🥑", "🍓", "🌽"];
-    const shapes = foods.map((emoji: string) => fire.shapeFromText({ text: emoji, scalar: 2 }));
-    fire({ particleCount: 80, spread: 80, origin: { y: 0.6 }, shapes, scalar: 2 });
-  } else {
-    fire({ particleCount: 120, spread: 70, origin: { y: 0.6 } });
+  if (typeof fn === "function") {
+    void (fn as (o: Record<string, unknown>) => void)({ particleCount: 120, spread: 70, origin: { y: 0.6 } });
   }
 }
 
@@ -88,7 +81,7 @@ interface Item {
   id: number;
   title: string;
   content: string | null;
-  item_type: "note" | "list" | "image" | "drawing" | "code" | "richtext" | "grocery";
+  item_type: "note" | "list" | "image" | "drawing" | "code" | "richtext";
   color: string;
   pinned: boolean;
   archived: boolean;
@@ -266,7 +259,7 @@ function DashboardPage({ user }: { user: SessionUser }) {
   const [theme, setTheme] = useState<"dark" | "light">("dark");
   const [confettiEnabled, setConfettiEnabled] = useState(true);
   const [hideCompleted, setHideCompleted] = useState(false);
-  const [visibleTypes, setVisibleTypes] = useState<Set<string>>(new Set(["note", "list", "image", "drawing", "code", "richtext", "grocery"]));
+  const [visibleTypes, setVisibleTypes] = useState<Set<string>>(new Set(["note", "list", "image", "drawing", "code", "richtext"]));
   const [sortOrder, setSortOrder] = useState<"newest" | "oldest" | "az">("newest");
   const [textSize, setTextSize] = useState<TextSize>("medium");
   const [accentColor, setAccentColor] = useState(ACCENT_COLORS[0].color);
@@ -285,7 +278,7 @@ function DashboardPage({ user }: { user: SessionUser }) {
 
   // Compose modal
   const [composing, setComposing] = useState(false);
-  const [composeType, setComposeType] = useState<"note" | "list" | "image" | "drawing" | "code" | "richtext" | "grocery">("note");
+  const [composeType, setComposeType] = useState<"note" | "list" | "image" | "drawing" | "code" | "richtext">("note");
   const [newTitle, setNewTitle] = useState("");
   const [newNote, setNewNote] = useState("");
   const [checklistDraft, setChecklistDraft] = useState<{ text: string; checked: boolean; category?: string | null }[]>([
@@ -302,11 +295,6 @@ function DashboardPage({ user }: { user: SessionUser }) {
   // Refs updated inside setters (not at render time) so saveEdit always reads the
   // latest value even if React hasn't committed the re-render yet
   const editChecklistRef = useRef<{ text: string; checked: boolean; category?: string | null }[]>([]);
-  const [groceryQuickAdd, setGroceryQuickAdd] = useState("");
-  const [groceryCategories, setGroceryCategories] = useState<string[]>([]);
-  const [settingGroceryCategories, setSettingGroceryCategories] = useState<string[]>([]);
-  const [settingGroceryCatInput, setSettingGroceryCatInput] = useState("");
-  const [settingGroceryCatMsg, setSettingGroceryCatMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const editTitleRef = useRef("");
   const editNoteRef = useRef("");
   const dragIndexRef = useRef<number | null>(null);
@@ -401,13 +389,6 @@ function DashboardPage({ user }: { user: SessionUser }) {
   }, []);
 
   useEffect(() => { void fetchItems(); }, [fetchItems]);
-
-  useEffect(() => {
-    fetch("/api/settings/public")
-      .then((r) => r.ok ? r.json() : { grocery_categories: [] })
-      .then((d: { grocery_categories: string[] }) => setGroceryCategories(d.grocery_categories ?? []))
-      .catch(() => {});
-  }, []);
 
   // Fetch profile on mount (for avatar/display name in drawer)
   useEffect(() => {
@@ -571,7 +552,6 @@ function DashboardPage({ user }: { user: SessionUser }) {
             oidc_client_secret: string;
             oidc_scopes: string;
             oidc_display_name: string;
-            grocery_categories: string;
           };
           setSettingMinPwLen(sd.min_password_length);
           setSettingAutoArchive(sd.auto_archive_completed_lists);
@@ -584,9 +564,6 @@ function DashboardPage({ user }: { user: SessionUser }) {
           setSettingOidcClientSecret(sd.oidc_client_secret);
           setSettingOidcScopes(sd.oidc_scopes || "openid email profile");
           setSettingOidcDisplayName(sd.oidc_display_name || "SSO");
-          setSettingGroceryCategories(sd.grocery_categories ? sd.grocery_categories.split(",").map((c) => c.trim()).filter(Boolean) : []);
-          setSettingGroceryCatInput("");
-          setSettingGroceryCatMsg(null);
         }
       }
     } catch { /* ignore */ }
@@ -663,21 +640,6 @@ function DashboardPage({ user }: { user: SessionUser }) {
       setSettingOidcMsg({ ok: true, text: "OIDC settings saved." });
     } else {
       setSettingOidcMsg({ ok: false, text: "Failed to save." });
-    }
-  }
-
-  async function saveGroceryCategories() {
-    setSettingGroceryCatMsg(null);
-    const res = await fetch("/api/admin/settings", {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ grocery_categories: settingGroceryCategories.join(",") }),
-    });
-    if (res.ok) {
-      setGroceryCategories(settingGroceryCategories);
-      setSettingGroceryCatMsg({ ok: true, text: "Categories saved." });
-    } else {
-      setSettingGroceryCatMsg({ ok: false, text: "Failed to save." });
     }
   }
 
@@ -903,7 +865,7 @@ function DashboardPage({ user }: { user: SessionUser }) {
     if (composeType === "image" && !newNote) return;
 
     let body: Record<string, unknown>;
-    if (composeType === "list" || composeType === "grocery") {
+    if (composeType === "list") {
       const checklist_items = checklistDraft
         .filter((ci) => ci.text.trim())
         .map((ci, i) => ({ text: ci.text, checked: ci.checked, position: i, category: ci.category ?? null }));
@@ -995,7 +957,7 @@ function DashboardPage({ user }: { user: SessionUser }) {
 
   async function shareNative(item: Item) {
     if (!navigator.share) return;
-    const text = (item.item_type === "list" || item.item_type === "grocery")
+    const text = (item.item_type === "list")
       ? item.checklist_items.map((ci) => (ci.checked ? "☑" : "☐") + " " + ci.text).join("\n")
       : (item.content ?? "");
     try {
@@ -1014,7 +976,7 @@ function DashboardPage({ user }: { user: SessionUser }) {
     const snapshot = editingItem;
 
     let body: Record<string, unknown>;
-    if (snapshot.item_type === "list" || snapshot.item_type === "grocery") {
+    if (snapshot.item_type === "list") {
       body = {
         title: currentTitle,
         checklist_items: currentChecklist
@@ -1038,7 +1000,7 @@ function DashboardPage({ user }: { user: SessionUser }) {
         ...i,
         title: currentTitle,
         content: (snapshot.item_type !== "list" && snapshot.item_type !== "grocery") ? currentNote : i.content,
-        checklist_items: (snapshot.item_type === "list" || snapshot.item_type === "grocery")
+        checklist_items: (snapshot.item_type === "list")
           ? currentChecklist.filter((ci) => ci.text.trim()).map((ci, idx) => ({
               id: i.checklist_items[idx]?.id,
               text: ci.text,
@@ -1143,7 +1105,7 @@ function DashboardPage({ user }: { user: SessionUser }) {
   }
 
   async function copyItem(item: Item) {
-    const body = (item.item_type === "list" || item.item_type === "grocery")
+    const body = (item.item_type === "list")
       ? { title: `${item.title} (copy)`, item_type: item.item_type, labels: item.labels,
           checklist_items: item.checklist_items.map((ci, i) => ({ text: ci.text, checked: false, position: i, category: ci.category ?? null })) }
       : { title: `${item.title} (copy)`, content: item.content, item_type: item.item_type, labels: item.labels };
@@ -1237,7 +1199,7 @@ function DashboardPage({ user }: { user: SessionUser }) {
       it.id === item.id ? { ...it, checklist_items: updatedChecklist } : it
     ));
     if (confettiEnabled && updatedChecklist.length > 0 && updatedChecklist.every((ci) => ci.checked)) {
-      void fireConfetti(item.item_type === "grocery" ? "grocery" : undefined);
+      void fireConfetti();
     }
     const res = await fetch(`/api/items/${item.id}`, {
       method: "PUT",
@@ -1268,7 +1230,6 @@ function DashboardPage({ user }: { user: SessionUser }) {
   const filtered = activeItems.filter((i) => {
     if (activeFilter === "notes" && i.item_type !== "note") return false;
     if (activeFilter === "lists" && i.item_type !== "list") return false;
-    if (activeFilter === "grocery" && i.item_type !== "grocery") return false;
     if (activeFilter === "images" && i.item_type !== "image") return false;
     if (activeFilter === "richtext" && i.item_type !== "richtext") return false;
     if (activeFilter === "drawings" && i.item_type !== "drawing") return false;
@@ -1281,7 +1242,6 @@ function DashboardPage({ user }: { user: SessionUser }) {
       activeFilter !== "richtext" &&
       activeFilter !== "drawings" &&
       activeFilter !== "code" &&
-      activeFilter !== "grocery" &&
       !(i.labels ?? []).includes(activeFilter)
     )
       return false;
@@ -1379,14 +1339,6 @@ function DashboardPage({ user }: { user: SessionUser }) {
                 onClick={() => handleFilterClick("lists")}
               >
                 <IconList /> Lists
-              </button>
-            )}
-            {visibleTypes.has("grocery") && (
-              <button
-                className={`${styles.navBtn} ${activeFilter === "grocery" ? styles.navActive : ""}`}
-                onClick={() => handleFilterClick("grocery")}
-              >
-                <IconGrocery /> Grocery
               </button>
             )}
             {visibleTypes.has("image") && (
@@ -1625,11 +1577,6 @@ function DashboardPage({ user }: { user: SessionUser }) {
                       <IconList /><span className={styles.fabLabel}>List</span>
                     </button>
                   )}
-                  {visibleTypes.has("grocery") && (
-                    <button className={styles.fabSub} onClick={() => { setComposeType("grocery"); setComposing(true); fabClose.close(() => setFabOpen(false)); }}>
-                      <IconGrocery /><span className={styles.fabLabel}>Grocery</span>
-                    </button>
-                  )}
                   {visibleTypes.has("note") && (
                     <button className={styles.fabSub} onClick={() => { setComposeType("note"); setComposing(true); fabClose.close(() => setFabOpen(false)); }}>
                       <IconNote /><span className={styles.fabLabel}>Note</span>
@@ -1640,7 +1587,7 @@ function DashboardPage({ user }: { user: SessionUser }) {
               <button className={`${styles.fab} ${fabOpen ? styles.fabRotated : ""}`} title="New item" onClick={() => {
                 if (fabOpen) { fabClose.close(() => setFabOpen(false)); return; }
                 if (visibleTypes.size === 1) {
-                  const only = [...visibleTypes][0] as "note" | "list" | "image" | "drawing" | "code" | "richtext" | "grocery";
+                  const only = [...visibleTypes][0] as "note" | "list" | "image" | "drawing" | "code" | "richtext";
                   setComposeType(only); setComposing(true);
                 } else { setFabOpen(true); }
               }}>
@@ -1754,11 +1701,11 @@ function DashboardPage({ user }: { user: SessionUser }) {
                   <label className={styles.settingsLabel}>Note types</label>
                   <span className={styles.settingsHint}>Show and create only selected types</span>
                   <div className={styles.themeToggle} style={{ flexWrap: "wrap", marginTop: "0.375rem" }}>
-                    {(["note", "richtext", "list", "grocery", "image", "drawing", "code"] as const).map((type) => (
+                    {(["note", "richtext", "list", "image", "drawing", "code"] as const).map((type) => (
                       <button key={type}
                         className={`${styles.themeBtn} ${visibleTypes.has(type) ? styles.themeBtnActive : ""}`}
                         onClick={() => toggleVisibleType(type)}>
-                        {{ note: "Text Notes", richtext: "Rich Text", list: "Lists", grocery: "Grocery", image: "Images", drawing: "Drawings", code: "Code" }[type]}
+                        {{ note: "Text Notes", richtext: "Rich Text", list: "Lists", image: "Images", drawing: "Drawings", code: "Code" }[type]}
                       </button>
                     ))}
                   </div>
@@ -2028,62 +1975,6 @@ function DashboardPage({ user }: { user: SessionUser }) {
                 </div>
               )}
 
-              {/* Grocery categories — admin only */}
-              {user.role === "admin" && (
-                <div className={styles.settingsSection}>
-                  <div className={styles.settingsSectionTitle}>Grocery Categories</div>
-                  <div className={styles.settingsField}>
-                    <span className={styles.settingsHint}>Categories available in grocery list dropdowns. Shown to all users.</span>
-                  </div>
-                  <div className={styles.groceryCatList}>
-                    {settingGroceryCategories.map((cat, i) => (
-                      <div key={i} className={styles.groceryCatChip}>
-                        <span>{cat}</span>
-                        <button
-                          className={styles.groceryCatChipRemove}
-                          onClick={() => setSettingGroceryCategories((prev) => prev.filter((_, j) => j !== i))}
-                        >✕</button>
-                      </div>
-                    ))}
-                  </div>
-                  <div className={styles.settingsBtnRow} style={{ alignItems: "center" }}>
-                    <input
-                      className={styles.settingsInput}
-                      placeholder="New category…"
-                      value={settingGroceryCatInput}
-                      onChange={(e) => setSettingGroceryCatInput(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter") {
-                          const v = settingGroceryCatInput.trim();
-                          if (v && !settingGroceryCategories.includes(v)) {
-                            setSettingGroceryCategories((prev) => [...prev, v]);
-                          }
-                          setSettingGroceryCatInput("");
-                        }
-                      }}
-                      style={{ flex: 1 }}
-                    />
-                    <button
-                      className={styles.btnGhost}
-                      style={{ flexShrink: 0 }}
-                      onClick={() => {
-                        const v = settingGroceryCatInput.trim();
-                        if (v && !settingGroceryCategories.includes(v)) {
-                          setSettingGroceryCategories((prev) => [...prev, v]);
-                        }
-                        setSettingGroceryCatInput("");
-                      }}
-                    >Add</button>
-                  </div>
-                  {settingGroceryCatMsg && (
-                    <p className={`${styles.settingsMsg} ${settingGroceryCatMsg.ok ? styles.settingsMsgOk : styles.settingsMsgErr}`}>{settingGroceryCatMsg.text}</p>
-                  )}
-                  <div className={styles.settingsBtnRow}>
-                    <button className={styles.btnAccent} onClick={() => void saveGroceryCategories()}>Save Categories</button>
-                  </div>
-                </div>
-              )}
-
               {/* Backup & Restore */}
               <div className={styles.settingsSection}>
                 <div className={styles.settingsSectionTitle}>Backup &amp; Restore</div>
@@ -2275,7 +2166,7 @@ function DashboardPage({ user }: { user: SessionUser }) {
           <div className={styles.cardMenuSheet} onClick={(e) => e.stopPropagation()}>
             <div className={styles.cardMenuHandle} />
             <div className={styles.cardMenuTitle}>
-              {cardMenuOpen.title || (cardMenuOpen.item_type === "list" ? "List" : cardMenuOpen.item_type === "grocery" ? "Grocery list" : cardMenuOpen.item_type === "richtext" ? "Rich text" : cardMenuOpen.item_type === "code" ? "Code" : cardMenuOpen.item_type === "drawing" ? "Drawing" : "Note")}
+              {cardMenuOpen.title || (cardMenuOpen.item_type === "list" ? "List" : cardMenuOpen.item_type === "richtext" ? "Rich text" : cardMenuOpen.item_type === "code" ? "Code" : cardMenuOpen.item_type === "drawing" ? "Drawing" : "Note")}
             </div>
             <div className={styles.cardMenuMeta}>
               Edited {new Date(cardMenuOpen.updated_at).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}
@@ -2308,11 +2199,6 @@ function DashboardPage({ user }: { user: SessionUser }) {
                 <button className={styles.cardMenuItem} onClick={() => { const item = cardMenuOpen; setCardMenuOpen(null); void shareNative(item); }}>
                   <IconShare /> Share
                 </button>
-                {cardMenuOpen.item_type === "grocery" && cardMenuOpen.checklist_items.some((ci) => ci.checked) && (
-                  <button className={styles.cardMenuItem} onClick={() => { const item = cardMenuOpen; setCardMenuOpen(null); void clearCheckedItems(item); }}>
-                    <IconGrocery /> Clear checked
-                  </button>
-                )}
                 <button className={styles.cardMenuItem} onClick={() => { const id = cardMenuOpen.id; setCardMenuOpen(null); void archiveItem(id); }}>
                   <IconArchive /> Archive
                 </button>
@@ -2560,39 +2446,6 @@ function DashboardPage({ user }: { user: SessionUser }) {
                   <button className={styles.btnGhost} style={{ fontSize: "0.8rem", padding: "0.25rem 0.5rem" }}
                     onClick={() => setChecklistDraft((d) => [...d, { text: "", checked: false }])}>+ Add item</button>
                 </div>
-              ) : composeType === "grocery" ? (
-                <div className={styles.checklistCompose}>
-                  {checklistDraft.map((ci, i) => (
-                    <div key={i} className={styles.checklistRow}>
-                      <input type="checkbox" checked={ci.checked}
-                        onChange={(e) => setChecklistDraft((d) => d.map((x, j) => j === i ? { ...x, checked: e.target.checked } : x))} />
-                      <input className={styles.checklistInput} placeholder="Item" value={ci.text}
-                        onChange={(e) => setChecklistDraft((d) => d.map((x, j) => j === i ? { ...x, text: e.target.value } : x))}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter") { e.preventDefault(); setChecklistDraft((d) => [...d, { text: "", checked: false, category: ci.category }]); }
-                          if (e.key === "Backspace" && !ci.text && checklistDraft.length > 1) { e.preventDefault(); setChecklistDraft((d) => d.filter((_, j) => j !== i)); }
-                        }}
-                        autoFocus={i === checklistDraft.length - 1 && i > 0} />
-                      {groceryCategories.length > 0 && (
-                        <select
-                          className={styles.groceryCategorySelect}
-                          value={ci.category ?? ""}
-                          onChange={(e) => setChecklistDraft((d) => d.map((x, j) => j === i ? { ...x, category: e.target.value || null } : x))}
-                        >
-                          <option value="">No category</option>
-                          {groceryCategories.map((cat) => (
-                            <option key={cat} value={cat}>{cat}</option>
-                          ))}
-                        </select>
-                      )}
-                      {checklistDraft.length > 1 && (
-                        <button className={styles.checklistRemove} onClick={() => setChecklistDraft((d) => d.filter((_, j) => j !== i))}>✕</button>
-                      )}
-                    </div>
-                  ))}
-                  <button className={styles.btnGhost} style={{ fontSize: "0.8rem", padding: "0.25rem 0.5rem" }}
-                    onClick={() => setChecklistDraft((d) => [...d, { text: "", checked: false }])}>+ Add item</button>
-                </div>
               ) : composeType === "drawing" ? (
                 <div className={styles.drawingArea}>
                   <div className={styles.drawingToolbar}>
@@ -2679,7 +2532,7 @@ function DashboardPage({ user }: { user: SessionUser }) {
                 <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z"/></svg>
               </button>
               <span className={styles.editHeaderTitle}>
-                {editingItem.item_type === "list" ? "Edit list" : editingItem.item_type === "grocery" ? "Edit grocery list" : editingItem.item_type === "drawing" ? "Edit drawing" : editingItem.item_type === "code" ? "Edit code" : editingItem.item_type === "richtext" ? "Edit rich text" : "Edit note"}
+                {editingItem.item_type === "list" ? "Edit list" : editingItem.item_type === "drawing" ? "Edit drawing" : editingItem.item_type === "code" ? "Edit code" : editingItem.item_type === "richtext" ? "Edit rich text" : "Edit note"}
               </span>
               <button className={styles.hamburger} onClick={() => setCardMenuOpen(editingItem)} title="Actions">
                 <IconMoreVert />
@@ -2750,134 +2603,6 @@ function DashboardPage({ user }: { user: SessionUser }) {
                     <button type="button" className={styles.richtextToolBtn} title="Numbered list" onMouseDown={(e) => { e.preventDefault(); document.execCommand("insertOrderedList", false); }}>1.</button>
                   </div>
                   <div ref={richtextEditRef} className={styles.richtextEditor} contentEditable suppressContentEditableWarning data-placeholder="Start typing…" />
-                </div>
-              ) : editingItem.item_type === "grocery" ? (
-                <div className={styles.checklistCompose}>
-                  {editChecklist.map((ci, i) => (
-                    <div
-                      key={i}
-                      className={styles.checklistRow}
-                      draggable
-                      onDragStart={() => { dragIndexRef.current = i; }}
-                      onDragOver={(e) => {
-                        e.preventDefault();
-                        const over = i;
-                        const from = dragIndexRef.current;
-                        if (from === null || from === over) return;
-                        setEditChecklist((d) => {
-                          const next = [...d];
-                          const [moved] = next.splice(from, 1);
-                          next.splice(over, 0, moved);
-                          editChecklistRef.current = next;
-                          dragIndexRef.current = over;
-                          return next;
-                        });
-                      }}
-                      onDragEnd={() => { dragIndexRef.current = null; }}
-                    >
-                      <span className={styles.dragHandle} title="Drag to reorder">⠿</span>
-                      <input
-                        type="checkbox"
-                        checked={ci.checked}
-                        onChange={(e) => {
-                          const checked = e.target.checked;
-                          const next = editChecklist.map((x, j) => (j === i ? { ...x, checked } : x));
-                          editChecklistRef.current = next;
-                          setEditChecklist(next);
-                          if (checked && confettiEnabled && next.length > 0 && next.every((ci) => ci.checked)) {
-                            void fireConfetti("grocery");
-                          }
-                        }}
-                      />
-                      <input
-                        className={`${styles.checklistInput}${ci.checked ? ` ${styles.checklistInputChecked}` : ""}`}
-                        value={ci.text}
-                        onFocus={onInputFocus}
-                        onChange={(e) => {
-                          const text = e.target.value;
-                          setEditChecklist((d) => {
-                            const next = d.map((x, j) => (j === i ? { ...x, text } : x));
-                            editChecklistRef.current = next;
-                            return next;
-                          });
-                        }}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter") {
-                            e.preventDefault();
-                            setEditChecklist((d) => { const next = [...d, { text: "", checked: false, category: ci.category }]; editChecklistRef.current = next; return next; });
-                          }
-                          if (e.key === "Backspace" && !ci.text && editChecklist.length > 1) {
-                            e.preventDefault();
-                            setEditChecklist((d) => { const next = d.filter((_, j) => j !== i); editChecklistRef.current = next; return next; });
-                          }
-                        }}
-                      />
-                      {groceryCategories.length > 0 && (
-                        <select
-                          className={styles.groceryCategorySelect}
-                          value={ci.category ?? ""}
-                          onChange={(e) => {
-                            const category = e.target.value || null;
-                            setEditChecklist((d) => {
-                              const next = d.map((x, j) => (j === i ? { ...x, category } : x));
-                              editChecklistRef.current = next;
-                              return next;
-                            });
-                          }}
-                        >
-                          <option value="">No category</option>
-                          {groceryCategories.map((cat) => (
-                            <option key={cat} value={cat}>{cat}</option>
-                          ))}
-                        </select>
-                      )}
-                      {editChecklist.length > 1 && (
-                        <button
-                          className={styles.checklistRemove}
-                          onClick={() => setEditChecklist((d) => { const next = d.filter((_, j) => j !== i); editChecklistRef.current = next; return next; })}
-                        >
-                          ✕
-                        </button>
-                      )}
-                    </div>
-                  ))}
-                  <div className={styles.groceryQuickAddBar}>
-                    <input
-                      className={styles.groceryQuickAddInput}
-                      value={groceryQuickAdd}
-                      placeholder="Add item…"
-                      onChange={(e) => setGroceryQuickAdd(e.target.value)}
-                      onFocus={onInputFocus}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter" && groceryQuickAdd.trim()) {
-                          e.preventDefault();
-                          const text = groceryQuickAdd.trim();
-                          setGroceryQuickAdd("");
-                          setEditChecklist((d) => {
-                            const next = [...d, { text, checked: false, category: null }];
-                            editChecklistRef.current = next;
-                            return next;
-                          });
-                        }
-                      }}
-                    />
-                    <button
-                      className={styles.groceryQuickAddBtn}
-                      disabled={!groceryQuickAdd.trim()}
-                      onClick={() => {
-                        const text = groceryQuickAdd.trim();
-                        if (!text) return;
-                        setGroceryQuickAdd("");
-                        setEditChecklist((d) => {
-                          const next = [...d, { text, checked: false, category: null }];
-                          editChecklistRef.current = next;
-                          return next;
-                        });
-                      }}
-                    >
-                      +
-                    </button>
-                  </div>
                 </div>
               ) : (
                 <div className={styles.checklistCompose}>
@@ -2964,12 +2689,6 @@ function DashboardPage({ user }: { user: SessionUser }) {
               <span className={styles.editedDate}>
                 Edited {new Date(editingItem.updated_at).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })}
               </span>
-              {editingItem.item_type === "grocery" && editChecklist.some((ci) => ci.checked) && (
-                <button className={styles.btnGhost} style={{ fontSize: "0.8rem", marginTop: "0.5rem" }}
-                  onClick={() => void clearCheckedItems(editingItem)}>
-                  Clear checked
-                </button>
-              )}
               {editingItem.is_shared_with_me && (
                 <p className={styles.sharedBadge} style={{ marginTop: "0.25rem" }}>Shared by {editingItem.owner_username}</p>
               )}
@@ -3264,7 +2983,7 @@ function NoteCard({
           </pre>
         </div>
       )}
-      {item.item_type !== "image" && item.item_type !== "drawing" && item.item_type !== "code" && item.item_type !== "richtext" && item.item_type !== "grocery" && item.content && (
+      {item.item_type !== "image" && item.item_type !== "drawing" && item.item_type !== "code" && item.item_type !== "richtext" && item.content && (
         <p className={styles.cardContent}>{item.content}</p>
       )}
       {item.item_type === "list" && item.checklist_items.length > 0 && (
@@ -3291,51 +3010,6 @@ function NoteCard({
           ))}
         </ul>
       )}
-      {item.item_type === "grocery" && item.checklist_items.length > 0 && (() => {
-        // Build category groups: uncategorized first, then alphabetical categories
-        const groups = new Map<string, ChecklistItem[]>();
-        [...item.checklist_items]
-          .sort((a, b) => Number(a.checked) - Number(b.checked))
-          .forEach((ci) => {
-            const key = ci.category?.trim() || "";
-            if (!groups.has(key)) groups.set(key, []);
-            groups.get(key)!.push(ci);
-          });
-        const sortedKeys = ["", ...Array.from(groups.keys()).filter((k) => k !== "").sort()];
-        return (
-          <ul className={styles.checklist}>
-            {sortedKeys.flatMap((cat) => {
-              const citems = (groups.get(cat) ?? []).filter((ci) => !hideCompleted || !ci.checked);
-              if (!citems.length) return [];
-              return [
-                cat ? <li key={`cat-${cat}`} className={styles.groceryCatHeader}>{cat}</li> : null,
-                ...citems.map((ci, i) => (
-                  <li
-                    key={`${cat}-${i}`}
-                    className={`${styles.checklistCardItem} ${ci.checked ? styles.checked : ""}`}
-                  >
-                    <span
-                      className={`${styles.checkboxIcon} ${styles.checkboxIconTappable}`}
-                      onClick={(e) => { e.stopPropagation(); if (canEdit) onToggleCheck(item, item.checklist_items.indexOf(ci)); }}
-                    >
-                      {ci.checked ? (
-                        <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor">
-                          <path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-9 14l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z" />
-                        </svg>
-                      ) : (
-                        <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor">
-                          <path d="M19 5v14H5V5h14m0-2H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2z" />
-                        </svg>
-                      )}
-                    </span>
-                    <span>{ci.text}</span>
-                  </li>
-                )),
-              ].filter(Boolean);
-            })}
-          </ul>
-        );
-      })()}
       {item.is_shared_with_me && (
         <div className={styles.sharedBadge}>Shared by {item.owner_username}</div>
       )}
