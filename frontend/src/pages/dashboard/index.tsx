@@ -2687,6 +2687,7 @@ function DashboardPage({ user }: { user: SessionUser }) {
                       <input
                         className={`${styles.checklistInput}${ci.checked ? ` ${styles.checklistInputChecked}` : ""}`}
                         value={ci.text}
+                        autoFocus={i === editChecklist.length - 1 && i > 0}
                         onFocus={onInputFocus}
                         onChange={(e) => {
                           const text = e.target.value;
