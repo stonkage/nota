@@ -278,6 +278,35 @@ async def reset_user_password(
     await db.flush()
 
 
+class SetOidcRequest(BaseModel):
+    oidc_sub: str
+
+
+@router.patch("/users/{user_id}/set-oidc", response_model=UserListItem)
+async def set_user_oidc(
+    user_id: int,
+    body: SetOidcRequest,
+    current_user: CurrentUser = Depends(require_role(Role.admin)),
+    db: AsyncSession = Depends(get_db),
+) -> User:
+    result = await db.execute(select(User).where(User.id == user_id))
+    user = result.scalar_one_or_none()
+    if user is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
+    oidc_sub = f"oidc_{body.oidc_sub.strip()}"
+    if not body.oidc_sub.strip():
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="oidc_sub cannot be empty")
+    # Check uniqueness — another user might already be linked to this OIDC sub
+    conflict = (await db.execute(select(User).where(User.sub == oidc_sub, User.id != user_id))).scalar_one_or_none()
+    if conflict is not None:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="This OIDC identity is already linked to another account")
+    user.sub = oidc_sub
+    user.password_hash = None
+    await db.flush()
+    await db.refresh(user)
+    return user
+
+
 @router.delete("/users/{user_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_user(
     user_id: int,

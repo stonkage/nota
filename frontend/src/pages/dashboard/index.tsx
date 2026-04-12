@@ -222,6 +222,7 @@ function DashboardPage({ user }: { user: SessionUser }) {
   const [userEditOpen, setUserEditOpen] = useState<ManagedUser | null>(null);
   const [userEditRole, setUserEditRole] = useState("");
   const [resetPwValue, setResetPwValue] = useState("");
+  const [oidcSubValue, setOidcSubValue] = useState("");
   const [createUserOpen, setCreateUserOpen] = useState(false);
   const [createUserName, setCreateUserName] = useState("");
   const [createUserPw, setCreateUserPw] = useState("");
@@ -760,6 +761,26 @@ function DashboardPage({ user }: { user: SessionUser }) {
     }
   }
 
+  async function setUserOidc(id: number) {
+    if (!oidcSubValue.trim()) return;
+    setUserMgmtMsg(null);
+    const res = await fetch(`/api/admin/users/${id}/set-oidc`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ oidc_sub: oidcSubValue.trim() }),
+    });
+    if (res.ok) {
+      const updated = (await res.json()) as ManagedUser;
+      setUserList((prev) => prev.map((u) => (u.id === id ? updated : u)));
+      setUserEditOpen(updated);
+      setOidcSubValue("");
+      setUserMgmtMsg({ id, ok: true, text: "User linked to OIDC." });
+    } else {
+      const d = (await res.json()) as { detail?: string };
+      setUserMgmtMsg({ id, ok: false, text: d.detail ?? "Failed." });
+    }
+  }
+
   async function deleteUser(id: number) {
     setUserMgmtMsg(null);
     const res = await fetch(`/api/admin/users/${id}`, { method: "DELETE" });
@@ -776,6 +797,7 @@ function DashboardPage({ user }: { user: SessionUser }) {
     setUserEditOpen(u);
     setUserEditRole(u.role);
     setResetPwValue("");
+    setOidcSubValue("");
     setUserMgmtMsg(null);
   }
 
@@ -2129,14 +2151,34 @@ function DashboardPage({ user }: { user: SessionUser }) {
                 </div>
               </div>
 
+              {!userEditOpen.sub.startsWith("oidc_") && (
+                <div className={styles.settingsField}>
+                  <label className={styles.settingsLabel}>Reset password</label>
+                  <div className={styles.shareInputRow}>
+                    <input className={styles.shareInput} type="password" placeholder="New password…"
+                      value={resetPwValue} onChange={(e) => setResetPwValue(e.target.value)}
+                      onKeyDown={(e) => { if (e.key === "Enter" && resetPwValue.trim()) void resetUserPassword(userEditOpen.id); }} />
+                    <button className={styles.btnAccent} disabled={!resetPwValue.trim()}
+                      onClick={() => void resetUserPassword(userEditOpen.id)}>Set</button>
+                  </div>
+                </div>
+              )}
+
               <div className={styles.settingsField}>
-                <label className={styles.settingsLabel}>Reset password</label>
+                <label className={styles.settingsLabel}>
+                  {userEditOpen.sub.startsWith("oidc_") ? "OIDC identity" : "Link to OIDC"}
+                </label>
+                {userEditOpen.sub.startsWith("oidc_") && (
+                  <div className={styles.oidcCurrentSub}>{userEditOpen.sub.replace(/^oidc_/, "")}</div>
+                )}
                 <div className={styles.shareInputRow}>
-                  <input className={styles.shareInput} type="password" placeholder="New password…"
-                    value={resetPwValue} onChange={(e) => setResetPwValue(e.target.value)}
-                    onKeyDown={(e) => { if (e.key === "Enter" && resetPwValue.trim()) void resetUserPassword(userEditOpen.id); }} />
-                  <button className={styles.btnAccent} disabled={!resetPwValue.trim()}
-                    onClick={() => void resetUserPassword(userEditOpen.id)}>Set</button>
+                  <input className={styles.shareInput} type="text" placeholder="Provider sub claim…"
+                    value={oidcSubValue} onChange={(e) => setOidcSubValue(e.target.value)}
+                    onKeyDown={(e) => { if (e.key === "Enter" && oidcSubValue.trim()) void setUserOidc(userEditOpen.id); }} />
+                  <button className={styles.btnAccent} disabled={!oidcSubValue.trim()}
+                    onClick={() => void setUserOidc(userEditOpen.id)}>
+                    {userEditOpen.sub.startsWith("oidc_") ? "Update" : "Link"}
+                  </button>
                 </div>
               </div>
 
