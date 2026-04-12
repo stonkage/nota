@@ -999,7 +999,7 @@ function DashboardPage({ user }: { user: SessionUser }) {
       return {
         ...i,
         title: currentTitle,
-        content: (snapshot.item_type !== "list" && snapshot.item_type !== "grocery") ? currentNote : i.content,
+        content: (snapshot.item_type !== "list") ? currentNote : i.content,
         checklist_items: (snapshot.item_type === "list")
           ? currentChecklist.filter((ci) => ci.text.trim()).map((ci, idx) => ({
               id: i.checklist_items[idx]?.id,
