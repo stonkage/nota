@@ -887,7 +887,6 @@
   flex: 1;
   background: transparent;
   border: none;
-  border-bottom: 1px solid var(--border);
   color: var(--text-primary);
   font-family: inherit;
   font-size: 0.9rem;
