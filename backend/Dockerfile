@@ -11,5 +11,10 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY . .
 
+RUN addgroup --system --gid 1001 appgroup && \
+    adduser --system --uid 1001 --ingroup appgroup appuser
+
+USER appuser
+
 # Run Alembic migrations then start Uvicorn
 CMD ["sh", "-c", "until alembic upgrade head; do echo 'Migration failed, retrying in 5s...'; sleep 5; done && uvicorn main:app --host 0.0.0.0 --port 8000 --workers 2"]
