@@ -13,7 +13,7 @@ import type { NextApiRequest, NextApiResponse } from "next";
 import { generateOidcState } from "@/lib/oidc-state";
 
 const BACKEND_URL = process.env.BACKEND_URL ?? "http://fastapi-app:8000";
-const APP_ORIGIN = process.env.APP_ORIGIN ?? "http://localhost:3000";
+const APP_ORIGIN = process.env.NOTA_APP_ORIGIN ?? "http://localhost:3000";
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method !== "GET") return res.status(405).end();

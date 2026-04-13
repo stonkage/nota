@@ -4,7 +4,7 @@ import { getIronSession } from "iron-session";
 import type { SessionData } from "@/lib/auth";
 
 const SESSION_OPTIONS = {
-  password: process.env.SESSION_SECRET ?? "",
+  password: process.env.NOTA_SESSION_SECRET ?? "",
   cookieName: "keepclone_session",
   cookieOptions: {
     secure: process.env.NODE_ENV === "production",

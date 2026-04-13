@@ -15,7 +15,7 @@ import type { SessionData, SessionUser } from "@/lib/auth";
 import { verifyOidcState } from "@/lib/oidc-state";
 
 const BACKEND_URL = process.env.BACKEND_URL ?? "http://fastapi-app:8000";
-const APP_ORIGIN = process.env.APP_ORIGIN ?? "http://localhost:3000";
+const APP_ORIGIN = process.env.NOTA_APP_ORIGIN ?? "http://localhost:3000";
 
 export default function CallbackPage() {
   return null;

@@ -10,7 +10,7 @@ from database import engine, Base
 from limiter import limiter
 from routes import auth, health, me, items, admin
 
-_dev = os.environ.get("ENVIRONMENT") == "development"
+_dev = os.environ.get("NOTA_ENVIRONMENT") == "development"
 
 
 @asynccontextmanager
@@ -33,7 +33,7 @@ app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 # Backend is only called server-to-server from the Next.js proxy.
 # Browsers never reach FastAPI directly, so CORS is informational only.
 # allow_credentials must not be combined with wildcard origins (CORS spec).
-_allowed_origin = os.environ.get("APP_ORIGIN", "http://localhost:3000")
+_allowed_origin = os.environ.get("NOTA_APP_ORIGIN", "http://localhost:3000")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[_allowed_origin],

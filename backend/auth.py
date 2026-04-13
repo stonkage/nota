@@ -17,7 +17,7 @@ from jose import JWTError, jwt
 from jose.exceptions import ExpiredSignatureError
 from pydantic import BaseModel
 
-JWT_SECRET: str = os.environ["JWT_SECRET"]
+JWT_SECRET: str = os.environ["NOTA_JWT_SECRET"]
 JWT_ALGORITHM = "HS256"
 JWT_EXPIRY_HOURS = 8
 

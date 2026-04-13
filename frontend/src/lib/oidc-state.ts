@@ -9,7 +9,7 @@
 
 import { createHmac, randomBytes } from "crypto";
 
-const SECRET = process.env.SESSION_SECRET ?? "dev-secret";
+const SECRET = process.env.NOTA_SESSION_SECRET ?? "dev-secret";
 const TTL_SECONDS = 300; // 5 minutes
 
 export function generateOidcState(): string {

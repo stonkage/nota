@@ -13,22 +13,22 @@ import type { ComponentType } from "react";
 // ─────────────────────────────────────────────────────────────
 // Environment (server-side)
 // ─────────────────────────────────────────────────────────────
-// Fail fast on the server if SESSION_SECRET is not configured.
+// Fail fast on the server if NOTA_SESSION_SECRET is not configured.
 // Skip during the Next.js build phase (env vars aren't injected then).
 if (
   typeof window === "undefined" &&
   process.env.NEXT_PHASE !== "phase-production-build" &&
-  !process.env.SESSION_SECRET
+  !process.env.NOTA_SESSION_SECRET
 ) {
-  throw new Error("SESSION_SECRET environment variable is required but not set");
+  throw new Error("NOTA_SESSION_SECRET environment variable is required but not set");
 }
-export const SESSION_SECRET = process.env.SESSION_SECRET ?? "";
+export const NOTA_SESSION_SECRET = process.env.NOTA_SESSION_SECRET ?? "";
 
 // ─────────────────────────────────────────────────────────────
 // iron-session config
 // ─────────────────────────────────────────────────────────────
 export const SESSION_OPTIONS: SessionOptions = {
-  password: SESSION_SECRET,
+  password: NOTA_SESSION_SECRET,
   cookieName: "keepclone_session",
   cookieOptions: {
     secure: process.env.NODE_ENV === "production",
