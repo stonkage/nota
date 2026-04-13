@@ -53,6 +53,7 @@ class ItemBase(BaseModel):
     labels: list[str] = []
     checklist_items: list[ChecklistItemSchema] = []
     code_language: str | None = None
+    completed_behavior: str = "stay"
 
 
 class ItemCreate(ItemBase):
@@ -72,6 +73,7 @@ class ItemUpdate(BaseModel):
     labels: list[str] | None = None
     checklist_items: list[ChecklistItemSchema] | None = None
     code_language: str | None = None
+    completed_behavior: str | None = None
 
 
 class ShareRequest(BaseModel):
@@ -161,6 +163,7 @@ def _build_response(item: Item, db_user_id: int) -> dict:
         "trashed_at": item.trashed_at,
         "labels": item.labels,
         "code_language": item.code_language,
+        "completed_behavior": item.completed_behavior,
         "created_at": item.created_at,
         "updated_at": item.updated_at,
         "owner_id": item.owner_id,
@@ -235,6 +238,7 @@ async def create_item(
         archived=body.archived,
         labels=body.labels,
         code_language=body.code_language,
+        completed_behavior=body.completed_behavior,
         owner_id=db_user.id,
     )
     db.add(item)
@@ -500,6 +504,7 @@ async def restore_items(
             trashed=bool(raw.get("trashed", False)),
             trashed_at=None,
             labels=[str(l)[:100] for l in raw.get("labels", []) if isinstance(l, str)][:20],
+            completed_behavior=str(raw.get("completed_behavior", "stay")) if raw.get("completed_behavior") in ("stay", "hide", "bottom") else "stay",
             created_at=now,
             updated_at=now,
             owner_id=db_user.id,

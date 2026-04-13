@@ -79,6 +79,7 @@ class Item(Base):
     trashed_at = Column(DateTime(timezone=True), nullable=True)
     labels = Column(ARRAY(String), nullable=False, server_default="{}", default=list)
     code_language = Column(String(50), nullable=True)
+    completed_behavior = Column(String(10), nullable=False, default="stay")
     created_at = Column(DateTime(timezone=True), default=_now, nullable=False)
     updated_at = Column(DateTime(timezone=True), default=_now, onupdate=_now, nullable=False)
 

@@ -89,6 +89,7 @@ interface Item {
   trashed_at: string | null;
   labels: string[];
   code_language: string | null;
+  completed_behavior: "stay" | "hide" | "bottom";
   checklist_items: ChecklistItem[];
   shares: ShareInfo[];
   is_shared_with_me: boolean;
@@ -287,9 +288,11 @@ function DashboardPage({ user }: { user: SessionUser }) {
   ]);
   const [composeLabels, setComposeLabels] = useState<string[]>([]);
   const [composeLabelInput, setComposeLabelInput] = useState("");
+  const [composeCompletedBehavior, setComposeCompletedBehavior] = useState<"stay" | "hide" | "bottom">("stay");
 
   // Edit modal
   const [editingItem, setEditingItem] = useState<Item | null>(null);
+  const [editCompletedBehavior, setEditCompletedBehavior] = useState<"stay" | "hide" | "bottom">("stay");
   const [editTitle, setEditTitle] = useState("");
   const [editNote, setEditNote] = useState("");
   const [editChecklist, setEditChecklist] = useState<{ text: string; checked: boolean; category?: string | null }[]>([]);
@@ -892,7 +895,7 @@ function DashboardPage({ user }: { user: SessionUser }) {
         .filter((ci) => ci.text.trim())
         .map((ci, i) => ({ text: ci.text, checked: ci.checked, position: i, category: ci.category ?? null }));
       if (!checklist_items.length && !newTitle.trim()) return;
-      body = { title: newTitle, item_type: composeType, labels: composeLabels, checklist_items };
+      body = { title: newTitle, item_type: composeType, labels: composeLabels, checklist_items, completed_behavior: composeCompletedBehavior };
     } else if (composeType === "drawing") {
       const dataUrl = getDrawingDataUrl();
       if (!dataUrl && !newTitle.trim()) return;
@@ -944,6 +947,7 @@ function DashboardPage({ user }: { user: SessionUser }) {
     setEditChecklist(cl);
     setEditLabels(item.labels ?? []);
     setEditLabelInput("");
+    setEditCompletedBehavior((item.completed_behavior ?? "stay") as "stay" | "hide" | "bottom");
   }
 
   function openLabelsModal(item: Item) {
@@ -1001,6 +1005,7 @@ function DashboardPage({ user }: { user: SessionUser }) {
     if (snapshot.item_type === "list") {
       body = {
         title: currentTitle,
+        completed_behavior: editCompletedBehavior,
         checklist_items: currentChecklist
           .filter((ci) => ci.text.trim())
           .map((ci, i) => ({ text: ci.text, checked: ci.checked, position: i, category: ci.category ?? null })),
@@ -1022,6 +1027,7 @@ function DashboardPage({ user }: { user: SessionUser }) {
         ...i,
         title: currentTitle,
         content: (snapshot.item_type !== "list") ? currentNote : i.content,
+        completed_behavior: snapshot.item_type === "list" ? editCompletedBehavior : i.completed_behavior,
         checklist_items: (snapshot.item_type === "list")
           ? currentChecklist.filter((ci) => ci.text.trim()).map((ci, idx) => ({
               id: i.checklist_items[idx]?.id,
@@ -2487,6 +2493,16 @@ function DashboardPage({ user }: { user: SessionUser }) {
                   ))}
                   <button className={styles.btnGhost} style={{ fontSize: "0.8rem", padding: "0.25rem 0.5rem" }}
                     onClick={() => setChecklistDraft((d) => [...d, { text: "", checked: false }])}>+ Add item</button>
+                  <div className={styles.completedBehaviorRow}>
+                    <span className={styles.completedBehaviorLabel}>When checked:</span>
+                    {(["stay", "bottom", "hide"] as const).map((opt) => (
+                      <button key={opt}
+                        className={`${styles.completedBehaviorBtn} ${composeCompletedBehavior === opt ? styles.completedBehaviorBtnActive : ""}`}
+                        onClick={() => setComposeCompletedBehavior(opt)}>
+                        {opt === "stay" ? "Stay" : opt === "bottom" ? "Move to bottom" : "Hide"}
+                      </button>
+                    ))}
+                  </div>
                 </div>
               ) : composeType === "drawing" ? (
                 <div className={styles.drawingArea}>
@@ -2729,6 +2745,16 @@ function DashboardPage({ user }: { user: SessionUser }) {
                   >
                     + Add item
                   </button>
+                  <div className={styles.completedBehaviorRow}>
+                    <span className={styles.completedBehaviorLabel}>When checked:</span>
+                    {(["stay", "bottom", "hide"] as const).map((opt) => (
+                      <button key={opt}
+                        className={`${styles.completedBehaviorBtn} ${editCompletedBehavior === opt ? styles.completedBehaviorBtnActive : ""}`}
+                        onClick={() => setEditCompletedBehavior(opt)}>
+                        {opt === "stay" ? "Stay" : opt === "bottom" ? "Move to bottom" : "Hide"}
+                      </button>
+                    ))}
+                  </div>
                 </div>
               )}
             </div>
@@ -3035,7 +3061,13 @@ function NoteCard({
       )}
       {item.item_type === "list" && item.checklist_items.length > 0 && (
         <ul className={styles.checklist}>
-          {item.checklist_items.filter((ci) => !hideCompleted || !ci.checked).map((ci, i) => (
+          {((): typeof item.checklist_items => {
+            const behavior = item.completed_behavior ?? "stay";
+            let items = item.checklist_items;
+            if (behavior === "hide" || hideCompleted) items = items.filter((ci) => !ci.checked);
+            else if (behavior === "bottom") items = [...items].sort((a, b) => (a.checked === b.checked ? 0 : a.checked ? 1 : -1));
+            return items;
+          })().map((ci, i) => (
             <li
               key={i}
               className={`${styles.checklistCardItem} ${ci.checked ? styles.checked : ""}`}
