@@ -724,7 +724,7 @@
   align-items: center;
   gap: 0.5rem;
   padding: 0 0.75rem;
-  height: 64px;
+  height: 52px;
   flex-shrink: 0;
   background: var(--bg-primary);
   border-bottom: 1px solid var(--border);
@@ -758,7 +758,7 @@
 .composeBody {
   flex: 1;
   overflow-y: auto;
-  padding: 1.25rem 1rem 0.5rem;
+  padding: 0.75rem 1rem 0.5rem;
   /* Extra bottom padding so content isn't hidden behind the on-screen keyboard */
   padding-bottom: max(0.5rem, env(keyboard-inset-height, 0px));
   scroll-padding-bottom: 1rem;
