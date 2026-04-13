@@ -112,6 +112,18 @@ const CARD_COLORS: Record<string, string> = {
 
 const LABEL_PALETTE = ["#fbbc04","#f28b82","#81c995","#8ab4f8","#d7aefb","#a8f0e6","#fdcfe8","#fc9c4a"];
 
+/** Returns dark text overrides when the hex bg color is light enough to need them. */
+function cardTextVars(bgHex: string): React.CSSProperties | null {
+  const hex = bgHex.replace("#", "");
+  if (hex.length !== 6) return null;
+  const r = parseInt(hex.slice(0, 2), 16) / 255;
+  const g = parseInt(hex.slice(2, 4), 16) / 255;
+  const b = parseInt(hex.slice(4, 6), 16) / 255;
+  const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  if (lum <= 0.35) return null; // dark bg — keep existing light text
+  return { "--text-primary": "#202124", "--text-secondary": "#5f6368", color: "#202124" } as React.CSSProperties;
+}
+
 const LANG_COLORS: Record<string, string> = {
   javascript: "#f7df1e",
   typescript: "#3178c6",
@@ -2586,10 +2598,11 @@ function DashboardPage({ user }: { user: SessionUser }) {
       {/* ── Edit modal ── */}
       {editingItem && (() => {
         const editBg = editingItem.color !== "default" ? (CARD_COLORS[editingItem.color] ?? undefined) : undefined;
+        const editTextVars = editBg ? (editBg.startsWith("#") ? cardTextVars(editBg) : null) : null;
         return (
         <div className={`${styles.composeOverlay} ${styles.editOverlay}${editClose.closing ? ` ${styles.closing}` : ""}`}>
-          <div className={styles.composeSheet} style={editBg ? { background: editBg } : undefined}>
-            <div className={styles.editHeader} style={editBg ? { background: editBg } : undefined}>
+          <div className={styles.composeSheet} style={editBg ? { background: editBg, ...editTextVars } : undefined}>
+            <div className={styles.editHeader} style={editBg ? { background: editBg, ...editTextVars } : undefined}>
               <button className={styles.editHeaderBack} onClick={() => void saveEdit()} title="Save and go back">
                 <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z"/></svg>
               </button>
@@ -3015,11 +3028,12 @@ function NoteCard({
   onMenu: (item: Item) => void;
 }) {
   const bg = CARD_COLORS[item.color] ?? CARD_COLORS.default;
+  const textVars = bg.startsWith("#") ? cardTextVars(bg) : null;
 
   return (
     <article
       className={styles.card}
-      style={{ background: bg, opacity: trashed ? 0.75 : 1 }}
+      style={{ background: bg, opacity: trashed ? 0.75 : 1, ...textVars }}
       onClick={() => !trashed && canEdit && onEdit(item)}
     >
       {canEdit && (
