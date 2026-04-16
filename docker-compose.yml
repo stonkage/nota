@@ -34,12 +34,12 @@ services:
     read_only: true
     tmpfs:
       - /tmp
-    pids_limit: 100
     deploy:
       resources:
         limits:
           cpus: "1.0"
           memory: 512M
+          pids: 100
     logging:
       driver: json-file
       options:
@@ -75,12 +75,12 @@ services:
     read_only: true
     tmpfs:
       - /tmp
-    pids_limit: 100
     deploy:
       resources:
         limits:
           cpus: "1.0"
           memory: 512M
+          pids: 100
     logging:
       driver: json-file
       options:
@@ -113,12 +113,12 @@ services:
       - MKNOD
       - NET_BIND_SERVICE
     shm_size: "256m"
-    pids_limit: 200
     deploy:
       resources:
         limits:
           cpus: "2.0"
           memory: 1G
+          pids: 200
     logging:
       driver: json-file
       options:
