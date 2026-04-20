@@ -51,9 +51,10 @@ services:
       context: ./backend
       dockerfile: Dockerfile
     restart: unless-stopped
-    # internal only — next-app proxies to this; Traefik never talks to it directly
+    # internal for DB access; egress for outbound OIDC calls (no Traefik labels = not exposed)
     networks:
       - internal
+      - egress
     environment:
       - NOTA_DATABASE_URL=${NOTA_DATABASE_URL}
       - NOTA_JWT_SECRET=${NOTA_JWT_SECRET}
@@ -131,6 +132,8 @@ networks:
     name: nginx
   internal:
     internal: true
+  egress:
+    internal: false
 
 volumes:
   postgres_data:
