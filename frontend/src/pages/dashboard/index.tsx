@@ -397,6 +397,10 @@ function DashboardPage({ user }: { user: SessionUser }) {
   const fetchItems = useCallback(async () => {
     try {
       const res = await fetch("/api/items");
+      if (res.status === 401) {
+        window.location.replace("/auth/login");
+        return;
+      }
       if (res.ok) setItems((await res.json()) as Item[]);
     } finally {
       setLoading(false);

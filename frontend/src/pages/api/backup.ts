@@ -2,6 +2,7 @@ import type { NextApiRequest, NextApiResponse } from "next";
 import { getIronSession } from "iron-session";
 import { SESSION_OPTIONS } from "@/lib/auth";
 import type { SessionData } from "@/lib/auth";
+import { clearSessionOn401 } from "@/lib/proxy";
 
 const BACKEND_URL = process.env.BACKEND_URL ?? "http://fastapi-app:8000";
 
@@ -23,6 +24,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     const backendRes = await fetch(`${BACKEND_URL}/backup?${params}`, {
       headers: { Authorization: `Bearer ${session.token}` },
     });
+    await clearSessionOn401(session, backendRes);
     const data: unknown = await backendRes.json();
     res.setHeader("Content-Disposition", `attachment; filename="nota-backup-${new Date().toISOString().slice(0, 10)}.json"`);
     return res.status(backendRes.status).json(data);
@@ -34,6 +36,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${session.token}` },
     body: JSON.stringify(req.body),
   });
+  await clearSessionOn401(session, backendRes);
   const data: unknown = await backendRes.json();
   return res.status(backendRes.status).json(data);
 }

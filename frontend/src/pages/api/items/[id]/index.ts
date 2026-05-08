@@ -2,6 +2,7 @@ import type { NextApiRequest, NextApiResponse } from "next";
 import { getIronSession } from "iron-session";
 import { SESSION_OPTIONS } from "@/lib/auth";
 import type { SessionData } from "@/lib/auth";
+import { clearSessionOn401 } from "@/lib/proxy";
 import { isPositiveInt } from "@/lib/validate";
 
 const BACKEND_URL = process.env.BACKEND_URL ?? "http://fastapi-app:8000";
@@ -22,6 +23,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${session.token}` },
     body: req.method !== "DELETE" ? JSON.stringify(req.body) : undefined,
   });
+  await clearSessionOn401(session, backendRes);
 
   if (backendRes.status === 204) return res.status(204).end();
   const data: unknown = await backendRes.json();
