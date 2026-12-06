@@ -8,7 +8,7 @@ from slowapi.errors import RateLimitExceeded
 
 from database import engine, Base
 from limiter import limiter
-from routes import auth, health, me, items, admin
+from routes import auth, health, me, items, admin, tokens
 
 _dev = os.environ.get("NOTA_ENVIRONMENT") == "development"
 
@@ -47,3 +47,4 @@ app.include_router(auth.router)
 app.include_router(me.router)
 app.include_router(items.router)
 app.include_router(admin.router)
+app.include_router(tokens.router)

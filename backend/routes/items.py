@@ -196,20 +196,22 @@ async def list_items(
 ) -> list[dict]:
     db_user = await _get_db_user(current_user.sub, db)
 
-    settings = await get_all_settings(db)
-    await _cleanup_expired_trash(db_user.id, settings["trash_retention_days"], db)
+    # An API token only sees the notes it was made for, and never empties the trash.
+    scoped = current_user.token_items is not None
+    if not scoped:
+        settings = await get_all_settings(db)
+        await _cleanup_expired_trash(db_user.id, settings["trash_retention_days"], db)
 
     # Own items + items shared with me
+    conditions = [or_(
+        Item.owner_id == db_user.id,
+        Item.id.in_(select(ItemShare.item_id).where(ItemShare.user_id == db_user.id)),
+    )]
+    if scoped:
+        conditions.append(Item.id.in_(current_user.token_items or [-1]))
     result = await db.execute(
         select(Item)
-        .where(
-            or_(
-                Item.owner_id == db_user.id,
-                Item.id.in_(
-                    select(ItemShare.item_id).where(ItemShare.user_id == db_user.id)
-                ),
-            )
-        )
+        .where(*conditions)
         .options(
             selectinload(Item.checklist_items),
             selectinload(Item.shares).selectinload(ItemShare.user),
@@ -316,6 +318,9 @@ async def update_item(
     # is visible to other sessions — prevents the client's follow-up GET
     # from reading stale (pre-commit) data.
     await db.commit()
+    # Reload from the database: without this the session hands back the item it already
+    # loaded, and the response showed the checklist from before a replace.
+    db.expire_all()
     item = await _get_item_or_404(item_id, db)
     return _build_response(item, db_user.id)
 
