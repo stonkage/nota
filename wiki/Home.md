@@ -11,6 +11,7 @@ Nota is a self-hosted, Google Keep-style note-taking app. It supports multiple c
 | [User Guide](User-Guide) | Notes, lists, labels, sharing, offline use |
 | [Admin Guide](Admin-Guide) | User management, roles, app settings |
 | [OIDC Setup](OIDC-Setup) | Configure single sign-on with Authentik or another provider |
+| [API](API) | Personal API tokens: let another app or script read and update chosen notes |
 
 ## Quick facts
 

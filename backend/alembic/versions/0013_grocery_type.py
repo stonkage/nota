@@ -14,7 +14,11 @@ depends_on: Union[str, Sequence[str], None] = None
 
 
 def upgrade() -> None:
-    op.execute("ALTER TYPE itemtype ADD VALUE IF NOT EXISTS 'grocery'")
+    # Commit the new enum value straight away: PostgreSQL refuses to use a value added in the
+    # same transaction, and on a fresh database 0015 runs in the same transaction as this one
+    # ("unsafe use of new value"). Databases already past 0013 are not affected.
+    with op.get_context().autocommit_block():
+        op.execute("ALTER TYPE itemtype ADD VALUE IF NOT EXISTS 'grocery'")
 
 
 def downgrade() -> None:

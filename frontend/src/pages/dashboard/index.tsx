@@ -77,6 +77,17 @@ interface ShareInfo {
   can_edit: boolean;
 }
 
+interface ApiTokenInfo {
+  id: number;
+  name: string;
+  prefix: string;
+  item_ids: number[];
+  item_titles: string[];
+  can_edit: boolean;
+  created_at: string;
+  last_used_at: string | null;
+}
+
 interface Item {
   id: number;
   title: string;
@@ -256,6 +267,14 @@ function DashboardPage({ user }: { user: SessionUser }) {
   const [settingCurPw, setSettingCurPw] = useState("");
   const [settingNewPw, setSettingNewPw] = useState("");
   const [settingPwMsg, setSettingPwMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  // Personal API tokens (Profile, API tokens)
+  const [apiTokens, setApiTokens] = useState<ApiTokenInfo[]>([]);
+  const [tokenName, setTokenName] = useState("");
+  const [tokenItems, setTokenItems] = useState<Set<number>>(new Set());
+  const [tokenCanEdit, setTokenCanEdit] = useState(true);
+  const [tokenFilter, setTokenFilter] = useState("");
+  const [newToken, setNewToken] = useState<string | null>(null);
+  const [tokenMsg, setTokenMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [settingMinPwLen, setSettingMinPwLen] = useState(8);
   const [settingAutoArchive, setSettingAutoArchive] = useState(false);
   const [settingTrashDays, setSettingTrashDays] = useState(30);
@@ -537,6 +556,47 @@ function DashboardPage({ user }: { user: SessionUser }) {
         setSettingEmail(data.email ?? "");
       }
     } catch { /* ignore */ }
+    setNewToken(null); setTokenMsg(null);
+    void loadApiTokens();
+  }
+
+  async function loadApiTokens() {
+    try {
+      const res = await fetch("/api/me/tokens");
+      if (res.ok) setApiTokens((await res.json()) as ApiTokenInfo[]);
+    } catch { /* ignore */ }
+  }
+
+  async function createApiToken() {
+    setTokenMsg(null); setNewToken(null);
+    try {
+      const res = await fetch("/api/me/tokens", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: tokenName.trim(), item_ids: Array.from(tokenItems), can_edit: tokenCanEdit }),
+      });
+      const data = (await res.json()) as ApiTokenInfo & { token?: string; detail?: unknown; error?: string };
+      if (!res.ok || !data.token) {
+        setTokenMsg({ ok: false, text: typeof data.detail === "string" ? data.detail : "Could not create the token." });
+        return;
+      }
+      setNewToken(data.token);
+      setTokenName(""); setTokenItems(new Set()); setTokenCanEdit(true); setTokenFilter("");
+      void loadApiTokens();
+    } catch {
+      setTokenMsg({ ok: false, text: "Could not create the token." });
+    }
+  }
+
+  async function revokeApiToken(t: ApiTokenInfo) {
+    if (!window.confirm(`Revoke the token "${t.name}"? Anything using it stops working.`)) return;
+    const res = await fetch(`/api/me/tokens/${t.id}`, { method: "DELETE" });
+    if (res.ok || res.status === 204) {
+      setTokenMsg({ ok: true, text: `Revoked "${t.name}".` });
+      void loadApiTokens();
+    } else {
+      setTokenMsg({ ok: false, text: "Could not revoke the token." });
+    }
   }
 
   async function openSettings() {
@@ -1798,6 +1858,75 @@ function DashboardPage({ user }: { user: SessionUser }) {
                 )}
                 <div className={styles.settingsBtnRow}>
                   <button className={styles.btnAccent} onClick={() => void savePassword()} disabled={!settingCurPw || !settingNewPw}>Change Password</button>
+                </div>
+              </div>
+
+              {/* Personal API tokens */}
+              <div className={styles.settingsSection}>
+                <div className={styles.settingsSectionTitle}>API tokens</div>
+                <span className={styles.settingsHint}>
+                  For other apps and scripts. A token can only see the notes you pick and, if allowed, edit them:
+                  <code> GET /api/v1/items</code> and <code>PUT /api/v1/items/&#123;id&#125;</code> with <code>Authorization: Bearer nota_…</code>.
+                </span>
+
+                {newToken && (
+                  <div className={styles.settingsField} style={{ marginTop: "0.75rem" }}>
+                    <label className={styles.settingsLabel}>Your new token (shown once: copy it now)</label>
+                    <div style={{ display: "flex", gap: "0.5rem" }}>
+                      <input className={styles.settingsInput} readOnly value={newToken} onFocus={(e) => e.target.select()} style={{ fontFamily: "monospace" }} />
+                      <button className={styles.btnGhost} onClick={() => { void navigator.clipboard?.writeText(newToken); setTokenMsg({ ok: true, text: "Token copied." }); }}>Copy</button>
+                    </div>
+                  </div>
+                )}
+
+                {apiTokens.length > 0 && (
+                  <ul style={{ listStyle: "none", padding: 0, margin: "0.75rem 0 0", display: "flex", flexDirection: "column", gap: "0.5rem" }}>
+                    {apiTokens.map((t) => (
+                      <li key={t.id} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.75rem" }}>
+                        <div style={{ minWidth: 0 }}>
+                          <div className={styles.settingsName} style={{ fontSize: "0.95rem" }}>{t.name} <span className={styles.settingsMeta} style={{ fontFamily: "monospace" }}>{t.prefix}…</span></div>
+                          <div className={styles.settingsMeta}>
+                            {t.can_edit ? "Can edit" : "Read only"}: {t.item_titles.join(", ")}
+                            {" · "}{t.last_used_at ? `last used ${new Date(t.last_used_at).toLocaleString()}` : "never used"}
+                          </div>
+                        </div>
+                        <button className={styles.btnGhost} onClick={() => void revokeApiToken(t)}>Revoke</button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+
+                <div className={styles.settingsField} style={{ marginTop: "0.75rem" }}>
+                  <label className={styles.settingsLabel}>New token name</label>
+                  <input className={styles.settingsInput} placeholder="e.g. Garden app" value={tokenName} maxLength={100} onChange={(e) => setTokenName(e.target.value)} />
+                </div>
+                <div className={styles.settingsField}>
+                  <label className={styles.settingsLabel}>Notes it can use ({tokenItems.size} chosen)</label>
+                  <input className={styles.settingsInput} placeholder="Filter notes" value={tokenFilter} onChange={(e) => setTokenFilter(e.target.value)} />
+                  <div style={{ maxHeight: "11rem", overflowY: "auto", marginTop: "0.375rem" }}>
+                    {items
+                      .filter((it) => !it.trashed && (it.title || "").toLowerCase().includes(tokenFilter.trim().toLowerCase()))
+                      .slice(0, 100)
+                      .map((it) => (
+                        <label key={it.id} className={styles.settingsCheckRow}>
+                          <input type="checkbox" checked={tokenItems.has(it.id)}
+                            onChange={(e) => setTokenItems((prev) => { const next = new Set(prev); if (e.target.checked) next.add(it.id); else next.delete(it.id); return next; })} />
+                          <span>{it.title || "Untitled"}{it.is_shared_with_me ? ` (shared by ${it.owner_username})` : ""}</span>
+                        </label>
+                      ))}
+                  </div>
+                </div>
+                <div className={styles.settingsField}>
+                  <label className={styles.settingsCheckRow}>
+                    <input type="checkbox" checked={tokenCanEdit} onChange={(e) => setTokenCanEdit(e.target.checked)} />
+                    <span>Allow it to edit these notes</span>
+                  </label>
+                </div>
+                {tokenMsg && (
+                  <p className={`${styles.settingsMsg} ${tokenMsg.ok ? styles.settingsMsgOk : styles.settingsMsgErr}`}>{tokenMsg.text}</p>
+                )}
+                <div className={styles.settingsBtnRow}>
+                  <button className={styles.btnAccent} onClick={() => void createApiToken()} disabled={!tokenName.trim() || tokenItems.size === 0}>Create token</button>
                 </div>
               </div>
 

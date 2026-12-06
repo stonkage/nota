@@ -120,6 +120,29 @@ class UserLabel(Base):
     user = relationship("User")
 
 
+class ApiToken(Base):
+    """A personal API token for scripts and other apps.
+
+    Only the SHA-256 of the token is stored; the token itself is shown once when created.
+    A token is limited to the notes in item_ids and can only list them and (when can_edit)
+    update them: see auth.get_current_user.
+    """
+
+    __tablename__ = "api_tokens"
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    name = Column(String(100), nullable=False)
+    token_hash = Column(String(64), nullable=False, unique=True, index=True)
+    prefix = Column(String(16), nullable=False)
+    item_ids = Column(ARRAY(Integer), nullable=False, server_default="{}", default=list)
+    can_edit = Column(Boolean, nullable=False, default=True)
+    created_at = Column(DateTime(timezone=True), default=_now, nullable=False)
+    last_used_at = Column(DateTime(timezone=True), nullable=True)
+
+    user = relationship("User")
+
+
 class ChecklistItem(Base):
     __tablename__ = "checklist_items"
 
